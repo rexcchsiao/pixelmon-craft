@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="方塊馴龍師" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>方塊馴龍師 PixelMon Craft｜國小英文單字冒險</title>
   <!-- 載入 Tailwind CSS 與像素/圓體字型 -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -10,6 +14,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
   <style>
+    /* 載入開源注音字型作為漸進增強 (Progressive Enhancement) */
+    @font-face {
+      font-family: 'BpmfZihiKaiStd';
+      src: url('https://cdn.jsdelivr.net/gh/ButTaiwan/bpmfvs@master/fonts/BpmfZihiKaiStd-Regular.woff2') format('woff2');
+      font-display: swap;
+    }
+
     /* =========================================================
        像素方塊與閃卡視覺樣式 (Minecraft x Pokémon 風格)
        ========================================================= */
@@ -82,27 +93,41 @@
       box-shadow: 0 0 12px rgba(217, 119, 6, 0.25);
     }
     .card-lv2 {
-      border: 3px solid #38bdf8;
-      background: linear-gradient(145deg, #082f49, #1e293b);
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+      border: 3px solid #cbd5e1;
+      background: linear-gradient(145deg, #334155, #0f172a);
+      box-shadow: 0 0 16px rgba(203, 213, 225, 0.35);
     }
     .card-lv3 {
       border: 3px solid #facc15;
-      background: linear-gradient(135deg, #422006 0%, #713f12 50%, #1e293b 100%);
-      box-shadow: 0 0 20px rgba(250, 204, 21, 0.5);
+      background: linear-gradient(135deg, #422006 0%, #854d0e 45%, #1e293b 85%, #713f12 100%);
+      background-size: 200% 200%;
+      animation: holoShift 5s ease infinite;
+      box-shadow: 0 0 20px rgba(250, 204, 21, 0.55);
     }
     .card-lv4 {
       border: 3px solid #e879f9;
       background: linear-gradient(135deg, #2e1065 0%, #4c1d95 40%, #0f172a 85%, #831843 100%);
       background-size: 200% 200%;
-      animation: holoShift 4s ease infinite;
-      box-shadow: 0 0 24px rgba(217, 70, 239, 0.65);
+      animation: holoShift 3.5s ease infinite;
+      box-shadow: 0 0 24px rgba(217, 70, 239, 0.68);
     }
 
     @keyframes holoShift {
       0% { background-position: 0% 50%; }
       50% { background-position: 100% 50%; }
       100% { background-position: 0% 50%; }
+    }
+
+    /* 方塊大師球投擲收服動畫 */
+    @keyframes masterBallThrow {
+      0% { transform: translate(-110px, 40px) scale(0.5) rotate(0deg); opacity: 0; }
+      25% { opacity: 1; }
+      65% { transform: translate(0px, -14px) scale(1.18) rotate(360deg); opacity: 1; }
+      85% { transform: translate(0px, 0px) scale(0.95) rotate(380deg); opacity: 1; }
+      100% { transform: translate(0px, 0px) scale(1.25) rotate(360deg); opacity: 0; }
+    }
+    .ball-capture-anim {
+      animation: masterBallThrow 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     /* 傳說 ★5 Boss 閃電金框氣場 */
@@ -196,40 +221,44 @@
 
       <!-- 玩家資源與快捷開關 -->
       <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
-        <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1 text-xs sm:text-sm font-bold">
+        <div class="flex items-center flex-wrap gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold">
           <span title="金幣">🪙 <span id="statCoins" class="text-amber-300">0</span></span>
-          <span class="text-slate-600">|</span>
+          <span class="text-slate-700 hidden md:inline">|</span>
+          <span title="木材" class="hidden md:inline">🪵 <span id="statWood" class="text-amber-200">0</span></span>
+          <span title="鐵錠" class="hidden md:inline">🥈 <span id="statIron" class="text-slate-200">0</span></span>
+          <span title="黃金" class="hidden sm:inline">🥇 <span id="statGold" class="text-yellow-300">0</span></span>
+          <span class="text-slate-700">|</span>
           <span title="綠寶石">💚 <span id="statEmeralds" class="text-emerald-400">0</span></span>
-          <span class="text-slate-600">|</span>
+          <span class="text-slate-700">|</span>
           <span title="鑽石">💎 <span id="statDiamonds" class="text-sky-300">0</span></span>
         </div>
 
-        <button id="btnToggleZhuyin" onclick="toggleZhuyin()" class="mc-btn bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-xl">
-          ㄅㄆㄇ: 開
+        <button id="btnToggleZhuyin" onclick="toggleZhuyin()" class="mc-btn min-h-[42px] bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl">
+          注音: 開
         </button>
 
-        <button id="btnToggleSound" onclick="toggleSound()" class="mc-btn bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-xl" title="音效開關">
+        <button id="btnToggleSound" onclick="toggleSound()" class="mc-btn min-h-[42px] bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl" title="音效開關">
           🔊
         </button>
       </div>
     </div>
 
-    <!-- 主選單分頁按鈕列（平板大觸控區） -->
+    <!-- 主選單分頁按鈕列（平板大觸控區 >= 48px） -->
     <nav class="max-w-5xl mx-auto mt-2 grid grid-cols-5 gap-1.5 sm:gap-2">
-      <button onclick="switchTab('home')" id="nav-home" class="mc-btn bg-emerald-600 text-white py-2 px-1 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1">
+      <button onclick="switchTab('home')" id="nav-home" class="mc-btn min-h-[48px] bg-emerald-600 text-white py-2 px-1 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1">
         <span>⚔️</span><span>出擊冒險</span>
       </button>
-      <button onclick="switchTab('dex')" id="nav-dex" class="mc-btn bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1">
+      <button onclick="switchTab('dex')" id="nav-dex" class="mc-btn min-h-[48px] bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1">
         <span>📖</span><span>閃卡圖鑑</span>
       </button>
-      <button onclick="switchTab('craft')" id="nav-craft" class="mc-btn bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1">
-        <span>⚒️</span><span>方塊工坊</span>
+      <button onclick="switchTab('craft')" id="nav-craft" class="mc-btn min-h-[48px] bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1">
+        <span>⚒️</span><span>合成工坊</span>
       </button>
-      <button onclick="switchTab('quests')" id="nav-quests" class="mc-btn bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1 relative">
-        <span>🎁</span><span>任務寶箱</span>
+      <button onclick="switchTab('quests')" id="nav-quests" class="mc-btn min-h-[48px] bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1 relative">
+        <span>🎁</span><span>神秘寶箱</span>
         <span id="questBadge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-[10px] text-white flex items-center justify-center font-black">!</span>
       </button>
-      <button onclick="switchTab('parent')" id="nav-parent" class="mc-btn bg-slate-800 text-slate-300 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1">
+      <button onclick="switchTab('parent')" id="nav-parent" class="mc-btn min-h-[48px] bg-slate-800 text-slate-300 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1">
         <span>🔒</span><span>家長後台</span>
       </button>
     </nav>
@@ -334,7 +363,15 @@
                 <span class="text-2xl">🌟</span>
                 <div>
                   <div class="font-black text-sm text-emerald-300">智能進化闖關（最推薦！）</div>
-                  <div class="text-xs text-slate-300 mt-0.5">新單字先聽音拼積木，熟練後自動進入 QWERTY 默寫進化黃金閃卡！</div>
+                  <div class="text-xs text-slate-300 mt-0.5">依單字熟練度自動推進（聽音 ➔ 音節合成 ➔ 挖礦拆彈 ➔ QWERTY 默寫）！</div>
+                </div>
+              </button>
+              <!-- 考前全默寫特訓 (Stage 4) -->
+              <button onclick="selectBattleMode('stage4')" data-mode="stage4" class="mode-card w-full text-left p-3 rounded-xl border-2 border-slate-700 bg-slate-900/70 hover:border-slate-500 transition flex items-start gap-3">
+                <span class="text-2xl">📝</span>
+                <div>
+                  <div class="font-black text-sm text-amber-300">考前全默寫特訓（大師球封印）</div>
+                  <div class="text-xs text-slate-300 mt-0.5">直入第 4 階模擬學校考試！只聽音看中文，用 QWERTY 拼寫收服黃金閃卡</div>
                 </div>
               </button>
               <!-- 階段 1 -->
@@ -342,7 +379,7 @@
                 <span class="text-xl">🗡️</span>
                 <div>
                   <div class="font-bold text-sm text-white">階段 1：木劍偵查（聽音認義）</div>
-                  <div class="text-xs text-slate-400">聽發音＋看英文，點選正確注音中文攻擊</div>
+                  <div class="text-xs text-slate-400">聽發音＋看英文，點選正確注音中文方塊攻擊</div>
                 </div>
               </button>
               <!-- 階段 2 -->
@@ -350,29 +387,21 @@
                 <span class="text-xl">🧱</span>
                 <div>
                   <div class="font-bold text-sm text-white">階段 2：合成台鍛造（音節拼裝）</div>
-                  <div class="text-xs text-slate-400">把長單字拆成 2~4 塊自然發音礦石合體</div>
+                  <div class="text-xs text-slate-400">把單字拆成 2~4 塊自然發音積木在合成台合體</div>
                 </div>
               </button>
               <!-- 階段 3 -->
               <button onclick="selectBattleMode('stage3')" data-mode="stage3" class="mode-card w-full text-left p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 hover:border-slate-500 transition flex items-start gap-3">
-                <span class="text-xl">🧨</span>
+                <span class="text-xl">⛏️</span>
                 <div>
-                  <div class="font-bold text-sm text-white">階段 3：鑽石鎬拆彈（雙胞胎陷阱）</div>
-                  <div class="text-xs text-slate-400">分辨相似單字與關鍵母音挖空，拆解 TNT</div>
-                </div>
-              </button>
-              <!-- 階段 4 -->
-              <button onclick="selectBattleMode('stage4')" data-mode="stage4" class="mode-card w-full text-left p-2.5 rounded-xl border-2 border-slate-700 bg-slate-900/70 hover:border-slate-500 transition flex items-start gap-3">
-                <span class="text-xl">🔮</span>
-                <div>
-                  <div class="font-bold text-sm text-amber-300">階段 4：大師球封印（QWERTY 默寫）</div>
-                  <div class="text-xs text-slate-400">模擬學校小考！只聽音看中文，完整拼寫收服黃金卡</div>
+                  <div class="font-bold text-sm text-white">階段 3：鑽石鎬挖礦（雙胞胎陷阱）</div>
+                  <div class="text-xs text-slate-400">挖空易混淆母音與子音（如 bl _ ck），選出正確礦石填補</div>
                 </div>
               </button>
             </div>
           </div>
 
-          <button onclick="startBattle()" class="mc-btn w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-slate-950 font-black py-3.5 rounded-xl text-base shadow-lg">
+          <button onclick="startBattle()" class="mc-btn min-h-[52px] w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-slate-950 font-black py-3.5 rounded-xl text-base shadow-lg">
             🚀 出發進入方塊戰場！
           </button>
         </div>
@@ -430,27 +459,33 @@
             <div id="promptEnglishBox" class="text-2xl sm:text-4xl font-black tracking-wider text-white drop-shadow">
               dragon
             </div>
-
-            <!-- 中文（附自動注音）顯示區 -->
-            <div id="promptChineseBox" class="text-xl sm:text-3xl font-black text-amber-200 leading-relaxed min-h-[2.5rem] flex items-center justify-center flex-wrap">
+            <!-- 中文注音顯示區 -->
+            <div id="promptChineseBox" class="text-xl sm:text-2xl font-black text-amber-200 leading-relaxed">
               龍
             </div>
-
-            <!-- 真人語音發音按鈕（正常速 + 烏龜慢速） -->
+            <!-- 真人發音按鈕組 -->
             <div class="flex items-center justify-center gap-2 pt-1">
-              <button onclick="speakCurrentWord(0.95)" class="mc-btn bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-black px-3.5 py-2 rounded-xl flex items-center gap-1">
+              <button onclick="speakCurrentBattleWord(0.92)" class="mc-btn min-h-[42px] bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-black px-3.5 py-1.5 rounded-xl flex items-center gap-1">
                 🔊 聽發音
               </button>
-              <button onclick="speakCurrentWord(0.58)" class="mc-btn bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold px-3 py-2 rounded-xl flex items-center gap-1" title="慢速清晰發音">
-                🐢 慢速唸
+              <button onclick="speakCurrentBattleWord(0.55)" class="mc-btn min-h-[42px] bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-xl flex items-center gap-1">
+                🐢 慢速
               </button>
             </div>
           </div>
 
-          <!-- 右側：程序化像素怪獸（帶血條與呼吸特效） -->
-          <div class="col-span-3 flex flex-col items-center">
+          <!-- 右側：程序化像素怪獸（帶方塊大師球收服動畫層） -->
+          <div class="col-span-3 flex flex-col items-center relative">
             <div id="monsterCanvasWrap" class="monster-idle relative p-1.5 rounded-2xl bg-slate-900/80 border-2 border-slate-700">
               <canvas id="battleMonsterCanvas" width="96" height="96" class="pixel-canvas w-16 h-16 sm:w-24 sm:h-24"></canvas>
+              <!-- 方塊大師球投擲動畫圖示 -->
+              <div id="masterBallFx" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div class="w-10 h-10 rounded-lg border-2 border-slate-950 overflow-hidden shadow-xl flex flex-col">
+                  <div class="h-1/2 bg-gradient-to-r from-purple-600 via-fuchsia-500 to-purple-600 flex items-center justify-center text-[9px] font-pixel text-white">M</div>
+                  <div class="h-1 bg-slate-950"></div>
+                  <div class="h-1/2 bg-slate-100"></div>
+                </div>
+              </div>
             </div>
             <span id="monsterNoLabel" class="text-[11px] text-slate-400 font-bold mt-1">No.067</span>
           </div>
@@ -471,11 +506,11 @@
       <div class="mc-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-black text-amber-300">📖 方塊神獸閃卡圖鑑</h2>
-          <p class="text-xs text-slate-300">點擊任一卡牌可聽英文發音、查看自然發音音節拆解與進化條件！</p>
+          <p class="text-xs text-slate-300">點擊任一卡牌可聽英文發音、查看自然發音音節拆解與跨學期異色共鳴！</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <select id="dexWorldSelect" onchange="renderDex()" class="bg-slate-800 border-2 border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-white outline-none"></select>
-          <select id="dexFilterSelect" onchange="renderDex()" class="bg-slate-800 border-2 border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-white outline-none">
+          <select id="dexWorldSelect" onchange="renderDex()" class="min-h-[44px] bg-slate-800 border-2 border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-white outline-none"></select>
+          <select id="dexFilterSelect" onchange="renderDex()" class="min-h-[44px] bg-slate-800 border-2 border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-white outline-none">
             <option value="all">全部圖鑑</option>
             <option value="caught">已收服怪獸</option>
             <option value="gold">🟨 黃金 / 🟪 黑鑽閃卡</option>
@@ -489,7 +524,7 @@
       <div class="flex flex-wrap gap-2 text-xs font-bold px-1">
         <span class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-slate-400">⬛ Lv.0 未收服</span>
         <span class="px-2.5 py-1 rounded-lg bg-amber-950 border border-amber-600 text-amber-300">🟫 Lv.1 青銅卡（認義）</span>
-        <span class="px-2.5 py-1 rounded-lg bg-sky-950 border border-sky-400 text-sky-300">🟦 Lv.2 鑽石卡（音節/拆彈）</span>
+        <span class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-300 text-slate-100">⬜ Lv.2 白銀卡（音節/挖礦）</span>
         <span class="px-2.5 py-1 rounded-lg bg-yellow-950 border border-yellow-400 text-yellow-300">🟨 Lv.3 黃金閃卡（無提示默寫）</span>
         <span class="px-2.5 py-1 rounded-lg bg-purple-950 border border-fuchsia-400 text-fuchsia-300">🟪 Lv.4 傳說黑鑽閃卡（連續精通）</span>
       </div>
@@ -498,165 +533,282 @@
       <div id="dexGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"></div>
     </section>
 
-    <!-- ==================== 4. 方塊裝備工坊 (角色換裝) ==================== -->
+    <!-- ==================== 4. 方塊裝備工坊 (角色換裝 & 五種礦石合成) ==================== -->
     <section id="tab-craft" class="hidden space-y-4">
-      <div class="mc-panel rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="mc-panel rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4">
         <div class="flex items-center gap-4">
-          <div class="w-24 h-24 rounded-2xl bg-slate-900 border-2 border-sky-400 flex items-center justify-center p-2">
+          <div class="w-24 h-24 rounded-2xl bg-slate-900 border-2 border-sky-400 flex items-center justify-center p-2 shrink-0">
             <canvas id="craftHeroPreview" width="64" height="64" class="pixel-canvas w-20 h-20"></canvas>
           </div>
           <div>
-            <h2 class="text-lg font-black text-sky-300">⚒️ 麥塊鍛造工坊 & 馴龍裝備</h2>
-            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">拼對單字掉落的金幣、綠寶石與鑽石，可在這裡鍛造神兵與孵化跟隨小龍！</p>
-            <div class="text-xs text-amber-300 font-bold mt-1.5" id="equippedSummaryText">目前裝備：新手木劍 ｜ 皮革護甲 ｜ 無寵物</div>
+            <h2 class="text-lg font-black text-sky-300">⚒️ Minecraft 合成工坊 & 馴龍裝備</h2>
+            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">擊敗不同星級的單字怪獸會掉落木材、鐵錠、黃金、綠寶石與鑽石，穿戴高級神裝還能獲得戰鬥金幣加成！</p>
+            <div class="text-xs text-amber-300 font-bold mt-1.5" id="equippedSummaryText">目前裝備：新手木劍 ｜ 冒險家布衣 ｜ 無寵物</div>
           </div>
+        </div>
+        <!-- 礦石庫存完整一覽 -->
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 bg-slate-900/90 border border-slate-700 rounded-xl p-2.5 text-center text-xs font-black w-full md:w-auto">
+          <div class="px-2 py-1 rounded-lg bg-slate-800"><div>🪙 金幣</div><div id="craftStatCoins" class="text-amber-300 mt-0.5">0</div></div>
+          <div class="px-2 py-1 rounded-lg bg-slate-800"><div>🪵 木材</div><div id="craftStatWood" class="text-amber-200 mt-0.5">0</div></div>
+          <div class="px-2 py-1 rounded-lg bg-slate-800"><div>🥈 鐵錠</div><div id="craftStatIron" class="text-slate-200 mt-0.5">0</div></div>
+          <div class="px-2 py-1 rounded-lg bg-slate-800"><div>🥇 黃金</div><div id="craftStatGold" class="text-yellow-300 mt-0.5">0</div></div>
+          <div class="px-2 py-1 rounded-lg bg-slate-800"><div>💚 綠寶石</div><div id="craftStatEmeralds" class="text-emerald-400 mt-0.5">0</div></div>
+          <div class="px-2 py-1 rounded-lg bg-slate-800"><div>💎 鑽石</div><div id="craftStatDiamonds" class="text-sky-300 mt-0.5">0</div></div>
         </div>
       </div>
 
       <div id="shopCategoriesContainer" class="space-y-4"></div>
     </section>
 
-    <!-- ==================== 5. 每日任務 & 神秘寶箱兌換券 ==================== -->
+    <!-- ==================== 5. 每日任務與神秘寶箱（真實世界獎勵兌換券） ==================== -->
     <section id="tab-quests" class="hidden space-y-4">
-      <!-- 每日任務區塊 -->
+      <!-- 每日懸賞任務 -->
       <div class="mc-panel rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-lg font-black text-emerald-400">📜 今日馴龍師懸賞任務</h2>
-          <span id="dailyDateLabel" class="text-xs text-slate-400 font-bold">每日自動刷新</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-black text-emerald-400">📜 今日馴龍師懸賞任務</h2>
+            <p class="text-xs text-slate-300">每天完成任務領取大量金幣、綠寶石與鑽石！</p>
+          </div>
+          <span id="dailyDateLabel" class="text-xs font-bold text-slate-400">今日日期：--</span>
         </div>
         <div id="dailyQuestsList" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
       </div>
 
-      <!-- 家長設定的神秘寶箱（真實世界獎勵兌換券） -->
+      <!-- 家長設定的傳說神秘寶箱 -->
       <div class="mc-panel rounded-2xl p-4 space-y-3">
         <div>
-          <h2 class="text-lg font-black text-amber-300">🎁 傳說神秘寶箱（真實獎勵兌換！）</h2>
-          <p class="text-xs text-slate-300">收集黃金閃卡或收服怪獸達標，就能打開寶箱抽出爸爸媽媽準備的真實獎勵券！</p>
+          <h2 class="text-lg font-black text-amber-300">🎁 傳說神秘寶箱（真實獎勵里程碑）</h2>
+          <p class="text-xs text-slate-300">收集黃金閃卡或黑鑽閃卡達標，即可開箱抽出「金色傳說兌換券」請爸爸媽媽蓋章兌換獎勵！</p>
         </div>
         <div id="rewardChestsList" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
       </div>
 
-      <!-- 已獲得的獎勵兌換券背包 -->
+      <!-- 我的金色兌換券背包 -->
       <div class="mc-panel rounded-2xl p-4 space-y-3">
-        <h3 class="text-base font-black text-fuchsia-300">🎫 我的金色獎勵兌換券背包</h3>
-        <div id="myTicketsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        <h3 class="text-base font-black text-fuchsia-300">🎫 我的金色傳說兌換券背包</h3>
+        <div id="myTicketsList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </div>
     </section>
 
-    <!-- ==================== 6. 家長管理後台（密碼保護、單字擴充與 GitHub 產生器） ==================== -->
+    <!-- ==================== 6. 家長管理後台（密碼保護、3 大清晰分頁：題庫擴充 / 存檔備份與引繼碼 / 真實獎勵與密碼） ==================== -->
     <section id="tab-parent" class="hidden space-y-4">
       <!-- 密碼解鎖閘門 -->
       <div id="parentLockBox" class="mc-panel rounded-2xl p-6 max-w-md mx-auto text-center space-y-4">
         <div class="text-4xl">🔒</div>
         <h2 class="text-lg font-black text-white">家長管理專區</h2>
         <p class="text-xs text-slate-400">請輸入家長密碼解鎖（預設密碼：<span class="text-amber-300 font-bold">1234</span>）</p>
-        <input type="password" id="parentPinInput" inputmode="numeric" placeholder="輸入密碼" class="w-44 bg-slate-900 border-2 border-slate-600 rounded-xl px-4 py-2.5 text-center text-lg font-black tracking-widest text-amber-300 outline-none focus:border-sky-400" />
+        <input type="password" id="parentPinInput" inputmode="numeric" placeholder="輸入密碼" onkeydown="if(event.key==='Enter')unlockParentZone()" class="w-44 bg-slate-900 border-2 border-slate-600 rounded-xl px-4 py-2.5 text-center text-lg font-black tracking-widest text-amber-300 outline-none focus:border-sky-400" />
         <div>
-          <button onclick="unlockParentZone()" class="mc-btn bg-sky-600 hover:bg-sky-500 text-white font-black px-6 py-2.5 rounded-xl text-sm">
+          <button onclick="unlockParentZone()" class="mc-btn min-h-[48px] bg-sky-600 hover:bg-sky-500 text-white font-black px-6 py-2.5 rounded-xl text-sm">
             解鎖進入後台
           </button>
         </div>
         <p id="parentPinError" class="hidden text-xs text-rose-400 font-bold">密碼不正確，請再試一次！</p>
       </div>
 
-      <!-- 解鎖後的完整管理介面 -->
-      <div id="parentAdminPanel" class="hidden space-y-5">
-        <div class="mc-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-lg font-black text-sky-300">🛠️ 家長題庫擴充 & 獎勵管理後台</h2>
-            <p class="text-xs text-slate-300">支援本機立即擴充新學期單字、一鍵產出 GitHub 原始碼片段，以及管理神秘寶箱與學習進度備份。</p>
-          </div>
-          <button onclick="lockParentZone()" class="mc-btn bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl">🔒 鎖定離開</button>
-        </div>
-
-        <!-- 功能 A：單字擴充工具 & GitHub Commit 原始碼產生器 -->
+      <!-- 解鎖後的完整管理介面（三大分頁） -->
+      <div id="parentAdminPanel" class="hidden space-y-4">
         <div class="mc-panel rounded-2xl p-4 space-y-3">
-          <h3 class="text-base font-black text-emerald-400">📚 1. 擴充單字卡匣（本機立即玩 ＋ GitHub Commit 原始碼產生器）</h3>
-          <p class="text-xs text-slate-300 leading-relaxed">
-            您可以直接新增下學期或課外單字表。每行輸入一題，格式支援 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">題號, 英文, 中文</code>（逗號、Tab 從 Excel 貼上、或直線 <code class="text-amber-300">:</code> 分隔皆可）。<br>
-            💡 常見國字會自動標上注音；若遇罕見破音字，也可寫成 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-sky-300">151, volcano, 火山(ㄏㄨㄛˇ ㄕㄢ)</code> 指定注音！
-          </p>
-
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label class="text-xs text-slate-400 font-bold">選擇要擴充或新建的卡匣：</label>
-              <select id="adminWorldSelect" onchange="onAdminWorldSelectChange()" class="mt-1 w-full bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white"></select>
+              <h2 class="text-lg font-black text-sky-300">🛠️ 家長管理後台中心</h2>
+              <p class="text-xs text-slate-300">管理題庫與 GitHub 原始碼、跨裝置存檔引繼碼備份，以及自訂孩子的神秘寶箱獎勵。</p>
             </div>
-            <div>
-              <label class="text-xs text-slate-400 font-bold">卡匣代號 (英文 ID)：</label>
-              <input type="text" id="adminWorldId" placeholder="例如 g2_spring" class="mt-1 w-full bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-amber-300" />
-            </div>
-            <div>
-              <label class="text-xs text-slate-400 font-bold">卡匣顯示名稱：</label>
-              <input type="text" id="adminWorldName" placeholder="例如 小二下學期 (G2 Spring)" class="mt-1 w-full bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white" />
-            </div>
+            <button onclick="lockParentZone()" class="mc-btn min-h-[42px] bg-slate-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl">🔒 鎖定離開</button>
           </div>
 
-          <div>
-            <label class="text-xs text-slate-400 font-bold">批次貼上單字清單（一列一題）：</label>
-            <textarea id="adminWordsTextarea" rows="6" placeholder="1, volcano, 火山&#10;2, dinosaur, 恐龍&#10;3, adventure, 冒險" class="mt-1 w-full bg-slate-950 border-2 border-slate-700 rounded-xl p-3 text-xs sm:text-sm font-mono text-emerald-300 outline-none focus:border-emerald-400"></textarea>
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <button onclick="saveCustomWorldLocal()" class="mc-btn bg-emerald-600 hover:bg-emerald-500 text-white font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm">
-              💾 儲存至本機立即遊玩
+          <!-- 後台三大分頁切換列 -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            <button onclick="switchParentSubTab('backup')" id="pnav-backup" class="mc-btn min-h-[48px] bg-emerald-600 text-white font-black text-xs sm:text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5">
+              <span>💾</span><span>存檔備份與引繼碼</span>
             </button>
-            <button onclick="generateGithubSnippet()" class="mc-btn bg-indigo-600 hover:bg-indigo-500 text-white font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm">
-              📋 產生並複製 GitHub 原始碼片段 (DEFAULT_WORLDS)
+            <button onclick="switchParentSubTab('words')" id="pnav-words" class="mc-btn min-h-[48px] bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5">
+              <span>📚</span><span>題庫擴充 & GitHub 產生器</span>
             </button>
-            <button onclick="deleteCustomWorldLocal()" class="mc-btn bg-rose-800 hover:bg-rose-700 text-white font-bold px-3 py-2.5 rounded-xl text-xs">
-              🗑️ 刪除此本機自訂卡匣
+            <button onclick="switchParentSubTab('rewards')" id="pnav-rewards" class="mc-btn min-h-[48px] bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5">
+              <span>🎁</span><span>真實獎勵設定 & 密碼管理</span>
             </button>
-          </div>
-
-          <!-- GitHub 原始碼預覽框 -->
-          <div id="githubSnippetBox" class="hidden space-y-1.5 pt-2">
-            <div class="text-xs text-sky-300 font-bold">✅ 已複製到剪貼簿！直接打開 GitHub 上的 <code class="text-amber-300">index.html</code>，貼入最上方 <code class="text-amber-300">DEFAULT_WORLDS</code> 陣列即可永久生效：</div>
-            <textarea id="githubSnippetOutput" readonly rows="5" class="w-full bg-slate-950 border border-sky-500/50 rounded-xl p-2.5 text-xs font-mono text-sky-200"></textarea>
           </div>
         </div>
 
-        <!-- 功能 B：自訂神秘寶箱與核銷兌換券 -->
-        <div class="mc-panel rounded-2xl p-4 space-y-3">
-          <h3 class="text-base font-black text-amber-300">🎁 2. 設定神秘寶箱里程碑 & 核銷孩子的兌換券</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <select id="newChestType" class="bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-white">
-              <option value="gold">達成「黃金閃卡」張數</option>
-              <option value="caught">達成「總收服怪獸」隻數</option>
-            </select>
-            <input type="number" id="newChestTarget" min="1" value="20" placeholder="目標數量" class="bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-black text-amber-300" />
-            <input type="text" id="newChestReward" placeholder="真實獎勵內容（例：週末玩30分鐘Minecraft）" class="sm:col-span-2 bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white" />
+        <!-- ==================== 後台分頁 1：💾 存檔備份與跨機引繼中心 ==================== -->
+        <div id="ptab-backup" class="space-y-4">
+          <!-- iPad Safari vs 主畫面溫馨小提醒 -->
+          <div class="rounded-2xl p-4 bg-indigo-950/80 border-2 border-indigo-400/60 text-xs sm:text-sm text-indigo-100 leading-relaxed shadow">
+            💡 <span class="font-black text-amber-300">iPad 小提醒：</span>Safari 分頁與「加入主畫面」圖示的存檔空間各自獨立；若已在 Safari 試玩，複製下方<span class="text-emerald-300 font-bold">「存檔引繼碼」</span>貼到主畫面圖示內（或透過 LINE / AirDrop 傳到新 iPad）即可無痛搬家！
           </div>
-          <button onclick="addParentChest()" class="mc-btn bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-xl text-xs sm:text-sm">
-            ➕ 新增神秘寶箱目標
-          </button>
 
-          <div id="adminChestsManageList" class="space-y-2 pt-2"></div>
-          <div id="adminTicketsVerifyList" class="space-y-2 pt-2 border-t border-slate-800"></div>
-        </div>
+          <!-- 1. 一鍵產生＆複製「存檔引繼碼」 -->
+          <div class="mc-panel rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-black text-emerald-400">1️⃣ 一鍵產生＆複製「存檔引繼碼」(PMC1 格式)</h3>
+                <p class="text-xs text-slate-300 mt-0.5">完整打包金幣、五種礦石、裝備寵物、所有閃卡熟練度、自訂題庫與神秘寶箱進度。</p>
+              </div>
+              <span id="lastBackupBadge" class="px-3 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-amber-300">
+                上次備份：尚未備份
+              </span>
+            </div>
 
-        <!-- 功能 C：學習進度 JSON 備份匯出/還原 與 密碼修改 -->
-        <div class="mc-panel rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="space-y-2">
-            <h3 class="text-base font-black text-sky-300">💾 3. 學習紀錄 JSON 備份與還原</h3>
-            <p class="text-xs text-slate-400">避免平板清除瀏覽器快取遺失圖鑑進度，可隨時下載備份檔或跨裝置還原。</p>
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button onclick="exportSaveJson()" class="mc-btn bg-sky-600 hover:bg-sky-500 text-white font-bold px-3.5 py-2 rounded-xl text-xs">
-                ⬇ 下載進度備份檔 (.json)
+            <div class="flex flex-wrap gap-2">
+              <button onclick="generateAndCopyTransferCode()" class="mc-btn min-h-[48px] bg-emerald-600 hover:bg-emerald-500 text-white font-black px-5 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                📋 產生並複製引繼碼
               </button>
-              <label class="mc-btn bg-slate-700 hover:bg-slate-600 text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer">
-                ⬆ 匯入還原備份檔
-                <input type="file" accept=".json" onchange="importSaveJson(event)" class="hidden" />
+              <button onclick="exportSaveJson()" class="mc-btn min-h-[48px] bg-sky-600 hover:bg-sky-500 text-white font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                ⬇️ 下載 .json 存檔備份
+              </button>
+            </div>
+
+            <div id="generatedCodeWrap" class="hidden space-y-1.5 pt-1">
+              <div id="copyCodeToast" class="text-xs font-black text-emerald-300">✅ 已成功產生並複製到剪貼簿！可直接貼到 LINE、備忘錄或另一台 iPad：</div>
+              <textarea id="generatedTransferTextarea" readonly rows="3" onclick="this.select()" class="w-full bg-slate-950 border-2 border-emerald-500/60 rounded-xl p-2.5 text-xs font-mono text-emerald-200 break-all outline-none"></textarea>
+            </div>
+          </div>
+
+          <!-- 2. 貼上引繼碼或選擇 .json 檔案還原（含預覽防呆卡片） -->
+          <div class="mc-panel rounded-2xl p-4 space-y-3">
+            <div>
+              <h3 class="text-base font-black text-amber-300">2️⃣ 貼上引繼碼 / 匯入 .json 備份檔還原（含安全預覽防呆）</h3>
+              <p class="text-xs text-slate-300 mt-0.5">貼上 <code class="text-sky-300 bg-slate-800 px-1.5 py-0.5 rounded">PMC1:...</code> 引繼碼或選擇 <code class="text-sky-300 bg-slate-800 px-1.5 py-0.5 rounded">.json</code> 備份檔後，系統會先顯示存檔預覽卡片，確認無誤才覆蓋。</p>
+            </div>
+
+            <textarea id="restoreCodeInput" rows="3" oninput="onTransferCodePasteInput()" placeholder="在此貼上 PMC1: 開頭的存檔引繼碼..." class="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-400 rounded-xl p-3 text-xs font-mono text-amber-200 break-all outline-none"></textarea>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="inspectTransferCodeInput()" class="mc-btn min-h-[48px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                🔍 檢查引繼碼
+              </button>
+              <label class="mc-btn min-h-[48px] bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm cursor-pointer flex items-center gap-1.5">
+                ⬆️ 選擇 .json 備份檔還原
+                <input type="file" id="jsonRestoreFileInput" accept=".json" onchange="previewImportSaveJson(event)" class="hidden" />
               </label>
             </div>
+
+            <!-- 錯誤提示 -->
+            <div id="restorePreviewError" class="hidden rounded-xl p-3 bg-rose-950/80 border border-rose-500 text-xs font-bold text-rose-200"></div>
+
+            <!-- 存檔預覽防呆確認卡片 -->
+            <div id="restorePreviewCard" class="hidden rounded-2xl p-4 bg-slate-900 border-2 border-amber-400 space-y-3 shadow-xl">
+              <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+                <span class="font-black text-sm text-amber-300">🛡️ 待還原存檔預覽確認卡片</span>
+                <span id="previewTimestamp" class="text-xs text-slate-300 font-bold">備份時間：--</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div class="bg-slate-800 rounded-xl p-2.5">
+                  <div class="text-slate-400">🪙 金幣 / 💎 鑽石</div>
+                  <div id="previewCoinsDiamonds" class="text-sm font-black text-amber-300 mt-0.5">0 / 0</div>
+                </div>
+                <div class="bg-slate-800 rounded-xl p-2.5">
+                  <div class="text-slate-400">⛏️ 礦石總庫存</div>
+                  <div id="previewOres" class="text-xs font-black text-emerald-300 mt-0.5">--</div>
+                </div>
+                <div class="bg-slate-800 rounded-xl p-2.5">
+                  <div class="text-slate-400">📖 已收服閃卡分佈</div>
+                  <div id="previewCards" class="text-xs font-black text-sky-300 mt-0.5">--</div>
+                </div>
+                <div class="bg-slate-800 rounded-xl p-2.5">
+                  <div class="text-slate-400">⚔️ 已解鎖裝備 & 自訂字集</div>
+                  <div id="previewGearWorlds" class="text-xs font-black text-fuchsia-300 mt-0.5">--</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button onclick="cancelRestorePreview()" class="mc-btn min-h-[44px] bg-slate-700 text-slate-200 font-bold px-4 py-2 rounded-xl text-xs">
+                  取消
+                </button>
+                <button onclick="confirmApplyPendingSave()" class="mc-btn min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs sm:text-sm">
+                  ✅ 確認覆蓋並還原存檔
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 後台分頁 2：📚 題庫擴充與 GitHub 原始碼產生器 ==================== -->
+        <div id="ptab-words" class="hidden space-y-4">
+          <div class="mc-panel rounded-2xl p-4 space-y-3">
+            <h3 class="text-base font-black text-emerald-400">📚 擴充單字卡匣（本機立即玩 ＋ GitHub Commit 原始碼產生器）</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              每行輸入一題，支援 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">題號, 英文, 中文</code>（從 Excel 直接複製貼上 Tab 分隔亦可）。<br>
+              💡 系統內建完整國字自動注音引擎；若遇罕見破音字，也可寫成 <code class="bg-slate-800 px-1.5 py-0.5 rounded text-sky-300">151, volcano, 火山(ㄏㄨㄛˇ ㄕㄢ)</code> 指定注音！
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label class="text-xs text-slate-400 font-bold">選擇要擴充或新建的卡匣：</label>
+                <select id="adminWorldSelect" onchange="onAdminWorldSelectChange()" class="mt-1 w-full min-h-[44px] bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white"></select>
+              </div>
+              <div>
+                <label class="text-xs text-slate-400 font-bold">卡匣代號 (英文 ID)：</label>
+                <input type="text" id="adminWorldId" placeholder="例如 g2_spring" class="mt-1 w-full min-h-[44px] bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-amber-300" />
+              </div>
+              <div>
+                <label class="text-xs text-slate-400 font-bold">卡匣顯示名稱：</label>
+                <input type="text" id="adminWorldName" placeholder="例如 小二下學期 (Grade 2 Spring)" class="mt-1 w-full min-h-[44px] bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs text-slate-400 font-bold">批次貼上單字清單（一列一題）：</label>
+              <textarea id="adminWordsTextarea" rows="6" placeholder="1, volcano, 火山&#10;2, dinosaur, 恐龍&#10;3, adventure, 冒險" class="mt-1 w-full bg-slate-950 border-2 border-slate-700 rounded-xl p-3 text-xs sm:text-sm font-mono text-emerald-300 outline-none focus:border-emerald-400"></textarea>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button onclick="saveCustomWorldLocal()" class="mc-btn min-h-[48px] bg-emerald-600 hover:bg-emerald-500 text-white font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                💾 儲存至本機立即遊玩
+              </button>
+              <button onclick="generateGithubSnippet()" class="mc-btn min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-black px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                📋 產生並複製 GitHub DEFAULT_WORLDS 原始碼
+              </button>
+              <button onclick="deleteCustomWorldLocal()" class="mc-btn min-h-[48px] bg-rose-800 hover:bg-rose-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs">
+                🗑️ 刪除此本機自訂卡匣
+              </button>
+            </div>
+
+            <!-- GitHub 原始碼預覽框 -->
+            <div id="githubSnippetBox" class="hidden space-y-1.5 pt-2">
+              <div class="text-xs text-sky-300 font-bold">✅ 已複製到剪貼簿！直接打開 GitHub 上的 <code class="text-amber-300">index.html</code>，貼入最上方 <code class="text-amber-300">DEFAULT_WORLDS</code> 陣列即可永久生效（且不會洗掉孩子本機的進度）：</div>
+              <textarea id="githubSnippetOutput" readonly rows="5" class="w-full bg-slate-950 border border-sky-500/50 rounded-xl p-2.5 text-xs font-mono text-sky-200"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== 後台分頁 3：🎁 真實獎勵設定與密碼管理 ==================== -->
+        <div id="ptab-rewards" class="hidden space-y-4">
+          <div class="mc-panel rounded-2xl p-4 space-y-3">
+            <h3 class="text-base font-black text-amber-300">🎁 自訂神秘寶箱里程碑 & 蓋章核銷兌換券</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <select id="newChestType" class="min-h-[44px] bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-white">
+                <option value="gold">達成「🟨 黃金閃卡」張數</option>
+                <option value="diamond_card">達成「🟪 傳說黑鑽卡」張數</option>
+                <option value="caught">達成「🐉 總收服怪獸」隻數</option>
+              </select>
+              <input type="number" id="newChestTarget" min="1" value="15" placeholder="目標數量" class="min-h-[44px] bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-black text-amber-300" />
+              <input type="text" id="newChestReward" placeholder="真實獎勵內容（例：週末多玩20分鐘Minecraft）" class="min-h-[44px] sm:col-span-2 bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white" />
+            </div>
+            <button onclick="addParentChest()" class="mc-btn min-h-[48px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-xl text-xs sm:text-sm">
+              ➕ 新增神秘寶箱目標
+            </button>
+
+            <div id="adminChestsManageList" class="space-y-2 pt-2"></div>
+            <div id="adminTicketsVerifyList" class="space-y-2 pt-2 border-t border-slate-800"></div>
           </div>
 
-          <div class="space-y-2">
-            <h3 class="text-base font-black text-fuchsia-300">🔑 4. 修改家長後台密碼</h3>
-            <div class="flex items-center gap-2 pt-1">
-              <input type="text" id="newParentPinInput" placeholder="輸入新密碼" class="bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white w-40" />
-              <button onclick="changeParentPin()" class="mc-btn bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold px-4 py-2 rounded-xl text-xs">
-                更新密碼
+          <div class="mc-panel rounded-2xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="space-y-2">
+              <h3 class="text-base font-black text-fuchsia-300">🔑 修改家長後台密碼</h3>
+              <div class="flex items-center gap-2 pt-1">
+                <input type="text" id="newParentPinInput" placeholder="輸入新密碼" class="min-h-[44px] bg-slate-900 border-2 border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white w-44" />
+                <button onclick="changeParentPin()" class="mc-btn min-h-[44px] bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold px-4 py-2 rounded-xl text-xs">
+                  更新密碼
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-base font-black text-rose-400">⚠️ 安全重置管理</h3>
+              <p class="text-xs text-slate-400">建議重置前先到「存檔備份與引繼碼」複製一份引繼碼保存。</p>
+              <button onclick="promptResetSaveData()" class="mc-btn min-h-[44px] bg-rose-900 hover:bg-rose-800 text-rose-100 font-bold px-4 py-2 rounded-xl text-xs">
+                🗑️ 重置本機所有遊玩進度
               </button>
             </div>
           </div>
@@ -685,12 +837,12 @@
     const DEFAULT_WORLDS = [
       {
         id: "g1_fall",
-        name: "小一上學期 (G1 Fall)",
-        raw: "1:jam:果醬|2:dam:水壩|3:bat:蝙蝠|4:cat:貓咪|5:cap:帽子|6:lap:大腿部|7:man:男人|8:new:新的|9:like:像是；喜歡|10:see:看|11:little:小的|12:butterfly:蝴蝶|13:frog:青蛙|14:have:擁有|15:three:三|16:fun:好玩|17:about:關於|18:pen:筆|19:pencil:鉛筆|20:book:書本|21:eraser:橡皮擦|22:ruler:尺|23:body:身體|24:ear:耳朵|25:eye:眼睛|26:can:可以；罐頭|27:bed:床|28:red:紅色|29:vet:獸醫|30:net:網子|31:kid:小朋友|32:lid:蓋子|33:people:人們|34:letter:信；字母|35:look:看|36:another:另一個|37:delicious:美味的|38:snack:點心|39:use:用|40:doctor:醫生|41:package:包裹|42:carnival:嘉年華|43:backpack:背包|44:circle:圓形|45:triangle:三角形|46:rectangle:長方形|47:square:正方形|48:nose:鼻子|49:sense:感官|50:skin:皮膚|51:big:大的|52:dig:挖|53:mix:攪拌|54:fix:修理|55:hit:打|56:fit:合適的；合身的|57:dip:沾醬|58:celebration:慶祝|59:costume:服裝|60:first:第一個|61:green:綠色|62:envelope:信封|63:dragon:龍|64:parade:遊行|65:white:白色|66:blue:藍色|67:community:社區|68:oval:橢圓形|69:father:爸爸|70:mother:媽媽|71:grandfather:爺爺；外公|72:grandmother:奶奶；外婆|73:tongue:舌頭|74:grow:成長|75:flower:花|76:rip:撕開|77:pin:別針|78:hot:熱的；辣的|79:pot:鍋子|80:fox:狐狸|81:box:箱子|82:mop:拖把；拖地|83:log:木塊|84:dog:狗|85:hug:擁抱|86:bug:昆蟲|87:sun:太陽|88:run:跑|89:mud:泥巴|90:bud:花苞|91:cup:杯子|92:hut:小屋|93:country:國家|94:symbol:象徵|95:then:然後|96:sister:姊妹|97:brother:兄弟|98:leaf:葉子|99:pull:拉|100:push:推"
+        name: "小一上學期 (Grade 1 Fall)",
+        raw: "1:jam:果醬|2:dam:水壩|3:bat:蝙蝠|4:cat:貓咪|5:cap:帽子|6:lap:大腿部|7:man:男人|8:new:新的|9:like:像是;喜歡|10:see:看|11:little:小的|12:butterfly:蝴蝶|13:frog:青蛙|14:have:擁有|15:three:三|16:fun:好玩|17:about:關於|18:pen:筆|19:pencil:鉛筆|20:book:書本|21:eraser:橡皮擦|22:ruler:尺|23:body:身體|24:ear:耳朵|25:eye:眼睛|26:can:可以;罐頭|27:bed:床|28:red:紅色|29:vet:獸醫|30:net:網子|31:kid:小朋友|32:lid:蓋子|33:people:人們|34:letter:信;字母|35:look:看|36:another:另一個|37:delicious:美味的|38:snack:點心|39:use:用|40:doctor:醫生|41:package:包裹|42:carnival:嘉年華|43:backpack:背包|44:circle:圓形|45:triangle:三角形|46:rectangle:長方形|47:square:正方形|48:nose:鼻子|49:sense:感官|50:skin:皮膚|51:big:大的|52:dig:挖|53:mix:攪拌|54:fix:修理|55:hit:打|56:fit:合適的;合身的|57:dip:沾醬|58:celebration:慶祝|59:costume:服裝|60:first:第一個|61:green:綠色|62:envelope:信封|63:dragon:龍|64:parade:遊行|65:white:白色|66:blue:藍色|67:community:社區|68:oval:橢圓形|69:father:爸爸|70:mother:媽媽|71:grandfather:爺爺;外公|72:grandmother:奶奶;外婆|73:tongue:舌頭|74:grow:成長|75:flower:花|76:rip:撕開|77:pin:別針|78:hot:熱的;辣的|79:pot:鍋子|80:fox:狐狸|81:box:箱子|82:mop:拖把;拖地|83:log:木塊|84:dog:狗|85:hug:擁抱|86:bug:昆蟲|87:sun:太陽|88:run:跑|89:mud:泥巴|90:bud:花苞|91:cup:杯子|92:hut:小屋|93:country:國家|94:symbol:象徵|95:then:然後|96:sister:姊妹|97:brother:兄弟|98:leaf:葉子|99:pull:拉|100:push:推"
       },
       {
         id: "g2_fall",
-        name: "小二上學期 (G2 Fall)",
+        name: "小二上學期 (Grade 2 Fall)",
         raw: "1:sing:唱歌|2:wash:洗|3:clean:清潔|4:chore:家務|5:give:給|6:feel:感覺|7:hurt:受傷|8:parents:父母|9:happy:快樂的|10:sad:傷心的|11:hungry:餓的|12:thirsty:渴的|13:angry:生氣的|14:bored:(感到)無聊的|15:dizzy:頭暈的|16:block:積木|17:black:黑色|18:flag:旗子|19:flap:拍動|20:globe:地球(儀)|21:glove:手套|22:plum:李子|23:plate:盤子|24:external:外部的|25:pattern:圖案/模式|26:children:孩子們|27:bottle:瓶子|28:nap:小睡|29:yellow:黃色|30:five:五|31:own:擁有|32:house:房子|33:apartment:公寓|34:scared:害怕的|35:sunshine:陽光|36:tissue:面紙|37:watch:手錶|38:glasses:眼鏡|39:mirror:鏡子|40:wallet:錢包|41:sled:雪橇|42:slide:滑梯|43:bride:新娘|44:brave:勇敢的|45:crab:螃蟹|46:crib:嬰兒床|47:frog:青蛙|48:freeze:結冰/冷凍|49:skin:皮膚|50:young:年輕的|51:townhouse:聯排別墅|52:steps:台階|53:light:光/燈|54:hold:抱/拿|55:funny:好笑的|56:year:年|57:grown-up:成人|58:cry:哭|59:smartphone:智慧型手機|60:toothbrush:牙刷|61:tablet:平板電腦|62:plastic:塑膠|63:rubber:橡膠|64:metal:金屬|65:glass:玻璃|66:drum:鼓|67:dragon:龍|68:grape:葡萄|69:grass:草|70:truck:卡車|71:trap:陷阱|72:smile:微笑|73:smoke:煙|74:diet:飲食|75:exercise:運動|76:left:左邊/剩下的|77:away:離開|78:people:人們|79:beautiful:美麗的|80:swan:天鵝|81:stay:停留|82:thing:東西|83:place:地方|84:pasta:義大利麵|85:steak:牛排|86:pancake:鬆餅|87:noodle:麵條|88:curry:咖哩|89:sushi:壽司|90:stew:燉菜|91:snore:打呼|92:spin:旋轉|93:space:太空/空間|94:mask:面具/口罩|95:jump:跳|96:fast:快的|97:nest:巢|98:skunk:臭鼬|99:meal:餐|100:germ:細菌|101:idea:主意|102:heat:熱|103:pool:水池|104:cool:涼爽的|105:special:特別的|106:laugh:笑|107:family:家庭|108:beach:海灘|109:seed:種子|110:plant:植物|111:grow:生長|112:doctor:醫生|113:firefighter:消防員|114:teacher:老師|115:driver:司機|116:pink:粉紅色|117:wink:眨眼|118:chin:下巴|119:chop:砍/劈|120:shell:貝殼|121:ship:船|122:thin:瘦的/薄的|123:thick:厚的|124:desert:沙漠|125:environment:環境|126:baseball:棒球|127:tree:樹|128:roost:棲息處|129:beehive:蜂巢|130:horse:馬|131:down:向下|132:kick:踢|133:soccer:足球|134:collector:收集者|135:fire station:消防局|136:farmer:農夫|137:librarian:圖書館員|138:hospital:醫院|139:school:學校|140:nurse:護理師|141:whale:鯨魚|142:watch:看/手錶|143:lunch:午餐|144:munch:大聲咀嚼|145:fish:魚|146:dish:碟子/盤子|147:king:國王|148:long:長的|149:habitat:棲息地|150:shelter:避難所/庇護所"
       }
     ];
@@ -817,60 +969,156 @@
     }
 
     /* =========================================================================
-     * Web Audio API 8-bit 遊戲音效合成器（免外部音檔，支援靜音切換）
+     * Web Audio API 8-bit 復古遊戲音效合成器（免外部音檔）
      * ========================================================================= */
     let audioCtx = null;
-    function getAudioCtx() {
-      if (!audioCtx) {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) audioCtx = new Ctx();
-      }
-      if (audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
-      return audioCtx;
-    }
 
     function playSfx(type) {
-      if (!state.settings.soundOn) return;
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const now = ctx.currentTime;
+      if (!state || !state.settings?.soundOn) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
 
-      const tone = (freq, start, dur, wave = "square", vol = 0.08) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(freq, now + start);
-        gain.gain.setValueAtTime(vol, now + start);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + start);
-        osc.stop(now + start + dur);
-      };
+        const now = audioCtx.currentTime;
+        const playTone = (freq, start, dur, wave = "square", gainVal = 0.08) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, now + start);
+          gain.gain.setValueAtTime(gainVal, now + start);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + start);
+          osc.stop(now + start + dur);
+        };
 
-      if (type === "click") {
-        tone(560, 0, 0.05, "square", 0.05);
-      } else if (type === "place") {
-        tone(440, 0, 0.06, "triangle", 0.08);
-        tone(660, 0.04, 0.07, "square", 0.06);
-      } else if (type === "hit") {
-        tone(523.25, 0, 0.07, "square", 0.09);
-        tone(659.25, 0.06, 0.08, "square", 0.09);
-        tone(783.99, 0.12, 0.14, "square", 0.1);
-      } else if (type === "capture") {
-        tone(523.25, 0, 0.09, "square", 0.1);
-        tone(659.25, 0.09, 0.09, "square", 0.1);
-        tone(783.99, 0.18, 0.09, "square", 0.1);
-        tone(1046.5, 0.27, 0.26, "square", 0.12);
-      } else if (type === "escape") {
-        tone(340, 0, 0.11, "sawtooth", 0.08);
-        tone(250, 0.11, 0.18, "sawtooth", 0.08);
-      } else if (type === "chest") {
-        [523.25, 587.33, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
-          tone(f, idx * 0.07, 0.16, "triangle", 0.11);
-        });
+        if (type === "click") {
+          playTone(660, 0, 0.05, "square", 0.05);
+        } else if (type === "place") {
+          playTone(520, 0, 0.06, "triangle", 0.08);
+          playTone(780, 0.04, 0.07, "triangle", 0.07);
+        } else if (type === "hit") {
+          playTone(523.25, 0, 0.08, "square", 0.08);
+          playTone(659.25, 0.07, 0.09, "square", 0.08);
+          playTone(783.99, 0.14, 0.14, "square", 0.09);
+        } else if (type === "capture") {
+          playTone(523.25, 0, 0.08, "square", 0.09);
+          playTone(659.25, 0.08, 0.08, "square", 0.09);
+          playTone(783.99, 0.16, 0.08, "square", 0.09);
+          playTone(1046.5, 0.24, 0.22, "square", 0.1);
+        } else if (type === "chest") {
+          [523.25, 587.33, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+            playTone(f, idx * 0.08, 0.16, "triangle", 0.1);
+          });
+        } else if (type === "escape") {
+          playTone(320, 0, 0.12, "sawtooth", 0.08);
+          playTone(220, 0.11, 0.18, "sawtooth", 0.08);
+        }
+      } catch (e) {}
+    }
+
+    function speakCurrentBattleWord(rate = 0.92) {
+      if (!battleSession || !battleSession.queue[battleSession.index]) return;
+      speakWord(battleSession.queue[battleSession.index].word.en, rate);
+    }
+
+    /* =========================================================================
+     * 方塊工坊裝備清單（支援五階礦石合成與戰鬥金幣加成）與玩家像素角色繪製引擎
+     * ========================================================================= */
+    const SHOP_ITEMS = {
+      weapons: [
+        { id: "wood_sword", name: "新手木劍", costType: "coins", cost: 0, bonusPct: 0, color: "#a16207", blade: "#ca8a04", desc: "基礎橡木合成短劍" },
+        { id: "iron_blade", name: "精鍛鐵劍", costType: "iron", cost: 8, bonusPct: 5, color: "#64748b", blade: "#e2e8f0", desc: "消耗鐵錠合成，戰鬥金幣 +5%" },
+        { id: "diamond_sword", name: "鑽石聖劍", costType: "emeralds", cost: 12, bonusPct: 12, color: "#0284c7", blade: "#38bdf8", desc: "散發寒冰劍氣，戰鬥金幣 +12%" },
+        { id: "redstone_laser", name: "紅石雷射刃", costType: "gold", cost: 15, bonusPct: 18, color: "#dc2626", blade: "#fca5a5", desc: "高能紅石光劍，戰鬥金幣 +18%" },
+        { id: "ender_laser", name: "終界龍息神劍", costType: "diamonds", cost: 8, bonusPct: 25, color: "#9333ea", blade: "#f0abfc", desc: "傳說馴龍師專屬神兵，戰鬥金幣 +25%" }
+      ],
+      armors: [
+        { id: "leather_armor", name: "冒險家布衣", costType: "coins", cost: 0, bonusPct: 0, helm: "#78350f", body: "#2563eb", wing: null, desc: "輕便好活動的勇者服" },
+        { id: "oak_shield_armor", name: "森林藤甲", costType: "wood", cost: 12, bonusPct: 5, helm: "#15803d", body: "#166534", wing: null, desc: "消耗木材合成，戰鬥金幣 +5%" },
+        { id: "gold_armor", name: "黃金戰甲", costType: "gold", cost: 12, bonusPct: 12, helm: "#facc15", body: "#ca8a04", wing: "#fde047", desc: "皇家黃金鎧甲，戰鬥金幣 +12%" },
+        { id: "diamond_armor", name: "鑽石戰神鎧甲", costType: "emeralds", cost: 18, bonusPct: 18, helm: "#38bdf8", body: "#0284c7", wing: "#7dd3fc", desc: "全身閃耀鑽石光芒，戰鬥金幣 +18%" },
+        { id: "nether_armor", name: "黑曜石龍翼甲", costType: "diamonds", cost: 10, bonusPct: 25, helm: "#a855f7", body: "#3b0764", wing: "#e879f9", desc: "展開黑曜石巨龍雙翼，戰鬥金幣 +25%" }
+      ],
+      pets: [
+        { id: "no_pet", name: "尚無跟隨寵物", costType: "coins", cost: 0, bonusPct: 0, color: null, desc: "前往工坊孵化你的夥伴" },
+        { id: "slime_pet", name: "綠寶石史萊姆", costType: "wood", cost: 10, bonusPct: 5, color: "#4ade80", desc: "蹦蹦跳跳的方塊夥伴，金幣 +5%" },
+        { id: "iron_golem_pet", name: "迷你鐵魔像", costType: "iron", cost: 12, bonusPct: 10, color: "#cbd5e1", desc: "守護主人的小鐵魔像，金幣 +10%" },
+        { id: "flame_wyvern", name: "迷你熔岩火龍", costType: "emeralds", cost: 15, bonusPct: 15, color: "#f97316", desc: "會噴出火花助威的幼龍，金幣 +15%" },
+        { id: "ender_dragon_pet", name: "終界紫晶神龍", costType: "diamonds", cost: 12, bonusPct: 25, color: "#e879f9", desc: "最稀有的傳說迷你終界龍，金幣 +25%" }
+      ]
+    };
+
+    function getEquipmentBonusMultiplier() {
+      const w = SHOP_ITEMS.weapons.find(x => x.id === state.equipped.weapon)?.bonusPct || 0;
+      const a = SHOP_ITEMS.armors.find(x => x.id === state.equipped.armor)?.bonusPct || 0;
+      const p = SHOP_ITEMS.pets.find(x => x.id === state.equipped.pet)?.bonusPct || 0;
+      return 1 + (w + a + p) / 100;
+    }
+
+    function drawHeroAvatar(canvas) {
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      const u = Math.floor(W / 16);
+
+      const weapon = SHOP_ITEMS.weapons.find(w => w.id === state.equipped.weapon) || SHOP_ITEMS.weapons[0];
+      const armor = SHOP_ITEMS.armors.find(a => a.id === state.equipped.armor) || SHOP_ITEMS.armors[0];
+      const pet = SHOP_ITEMS.pets.find(p => p.id === state.equipped.pet) || SHOP_ITEMS.pets[0];
+
+      // 背後龍翼特效 (黃金戰甲 / 鑽石鎧甲 / 黑曜石龍翼甲)
+      if (armor.wing) {
+        ctx.fillStyle = armor.wing;
+        ctx.fillRect(1*u, 6*u, 3*u, 2*u);
+        ctx.fillRect(2*u, 8*u, 2*u, 3*u);
+      }
+
+      // 頭盔與臉部 (Minecraft Steve 比例)
+      ctx.fillStyle = armor.helm;
+      ctx.fillRect(4*u, 2*u, 6*u, 3*u);
+      ctx.fillStyle = "#fdba74"; // 膚色
+      ctx.fillRect(4*u, 4*u, 6*u, 3*u);
+      ctx.fillStyle = armor.helm;
+      ctx.fillRect(4*u, 2*u, 6*u, 2*u);
+      // 眼睛
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(5*u, 5*u, 1*u, 1*u);
+      ctx.fillRect(8*u, 5*u, 1*u, 1*u);
+
+      // 身體盔甲
+      ctx.fillStyle = armor.body;
+      ctx.fillRect(4*u, 7*u, 6*u, 5*u);
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(5*u, 8*u, 4*u, 2*u);
+
+      // 雙腿
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(4*u, 12*u, 2*u, 3*u);
+      ctx.fillRect(8*u, 12*u, 2*u, 3*u);
+
+      // 右手持劍 (像素斜角大劍)
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(11*u, 9*u, 1*u, 2*u);
+      ctx.fillStyle = weapon.color;
+      ctx.fillRect(10*u, 8*u, 3*u, 1*u);
+      ctx.fillStyle = weapon.blade;
+      ctx.fillRect(11*u, 4*u, 2*u, 4*u);
+      ctx.fillRect(12*u, 2*u, 2*u, 3*u);
+
+      // 左上角迷你像素寵物小龍
+      if (pet && pet.color) {
+        ctx.fillStyle = pet.color;
+        ctx.fillRect(1*u, 2*u, 2*u, 2*u);
+        ctx.fillRect(0*u, 1*u, 1*u, 2*u);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(2*u, 2*u, 1*u, 1*u);
       }
     }
 
@@ -1038,85 +1286,6 @@
     }
 
     /* =========================================================================
-     * 方塊工坊裝備清單與玩家像素角色繪製引擎
-     * ========================================================================= */
-    const SHOP_ITEMS = {
-      weapons: [
-        { id: "wood_sword", name: "新手木劍", costType: "coins", cost: 0, color: "#a16207", blade: "#ca8a04", desc: "基礎橡木合成短劍" },
-        { id: "gold_sword", name: "閃耀黃金劍", costType: "coins", cost: 120, color: "#eab308", blade: "#fef08a", desc: "金光閃閃的皇家配劍" },
-        { id: "diamond_sword", name: "附魔鑽石巨劍", costType: "emeralds", cost: 15, color: "#0284c7", blade: "#38bdf8", desc: "散發寒冰劍氣的鑽石大劍" },
-        { id: "ender_laser", name: "終界雷射神劍", costType: "diamonds", cost: 8, color: "#9333ea", blade: "#f0abfc", desc: "傳說馴龍師專屬紫晶光劍" }
-      ],
-      armors: [
-        { id: "leather_armor", name: "冒險家布衣", costType: "coins", cost: 0, helm: "#78350f", body: "#2563eb", desc: "輕便好活動的勇者服" },
-        { id: "iron_armor", name: "白銀鐵甲", costType: "coins", cost: 150, helm: "#cbd5e1", body: "#94a3b8", desc: "堅固的鐵錠鍛造重甲" },
-        { id: "diamond_armor", name: "鑽石戰神鎧甲", costType: "emeralds", cost: 20, helm: "#38bdf8", body: "#0284c7", desc: "全身閃耀鑽石光芒" },
-        { id: "nether_armor", name: "黑曜石龍皇甲", costType: "diamonds", cost: 10, helm: "#a855f7", body: "#3b0764", desc: "擁有終界巨龍守護之力" }
-      ],
-      pets: [
-        { id: "no_pet", name: "尚無跟隨寵物", costType: "coins", cost: 0, color: null, desc: "前往工坊孵化你的夥伴" },
-        { id: "slime_pet", name: "綠寶石史萊姆", costType: "coins", cost: 100, color: "#4ade80", desc: "蹦蹦跳跳的方塊史萊姆" },
-        { id: "flame_wyvern", name: "迷你熔岩火龍", costType: "emeralds", cost: 18, color: "#f97316", desc: "會噴出小火花助威的幼龍" },
-        { id: "ender_dragon_pet", name: "終界紫晶神龍", costType: "diamonds", cost: 12, color: "#e879f9", desc: "最稀有的傳說迷你終界龍" }
-      ]
-    };
-
-    function drawHeroAvatar(canvas) {
-      if (!canvas) return;
-      const ctx = canvas.getContext("2d");
-      const W = canvas.width;
-      const H = canvas.height;
-      ctx.clearRect(0, 0, W, H);
-      const u = Math.floor(W / 16);
-
-      const weapon = SHOP_ITEMS.weapons.find(w => w.id === state.equipped.weapon) || SHOP_ITEMS.weapons[0];
-      const armor = SHOP_ITEMS.armors.find(a => a.id === state.equipped.armor) || SHOP_ITEMS.armors[0];
-      const pet = SHOP_ITEMS.pets.find(p => p.id === state.equipped.pet) || SHOP_ITEMS.pets[0];
-
-      // 頭盔與臉部 (Minecraft Steve 比例)
-      ctx.fillStyle = armor.helm;
-      ctx.fillRect(4*u, 2*u, 6*u, 3*u);
-      ctx.fillStyle = "#fdba74"; // 膚色
-      ctx.fillRect(4*u, 4*u, 6*u, 3*u);
-      // 頭盔護額
-      ctx.fillStyle = armor.helm;
-      ctx.fillRect(4*u, 2*u, 6*u, 2*u);
-      // 眼睛
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(5*u, 5*u, 1*u, 1*u);
-      ctx.fillRect(8*u, 5*u, 1*u, 1*u);
-
-      // 身體盔甲
-      ctx.fillStyle = armor.body;
-      ctx.fillRect(4*u, 7*u, 6*u, 5*u);
-      ctx.fillStyle = "rgba(255,255,255,0.22)";
-      ctx.fillRect(5*u, 8*u, 4*u, 2*u);
-
-      // 雙腿
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(4*u, 12*u, 2*u, 3*u);
-      ctx.fillRect(8*u, 12*u, 2*u, 3*u);
-
-      // 右手持劍 (像素斜角大劍)
-      ctx.fillStyle = "#78350f"; // 劍柄
-      ctx.fillRect(11*u, 9*u, 1*u, 2*u);
-      ctx.fillStyle = weapon.color; // 護手
-      ctx.fillRect(10*u, 8*u, 3*u, 1*u);
-      ctx.fillStyle = weapon.blade; // 劍刃
-      ctx.fillRect(11*u, 4*u, 2*u, 4*u);
-      ctx.fillRect(12*u, 2*u, 2*u, 3*u);
-
-      // 左上角迷你像素寵物小龍
-      if (pet && pet.color) {
-        ctx.fillStyle = pet.color;
-        ctx.fillRect(1*u, 3*u, 2*u, 2*u);
-        ctx.fillRect(0*u, 2*u, 1*u, 2*u); // 小翅膀
-        ctx.fillStyle = "#fef08a";
-        ctx.fillRect(2*u, 3*u, 1*u, 1*u); // 寵物亮眼
-      }
-    }
-
-    /* =========================================================================
      * 自然發音音節自動拆解演算法 (供階段 2 合成台與圖鑑學習使用)
      * ========================================================================= */
     const COMPOUND_SPLITS = {
@@ -1196,9 +1365,10 @@
     }
 
     /* =========================================================================
-     * 題庫解析與全域狀態管理 (localStorage 持久化儲存)
+     * 題庫解析與全域狀態管理 (localStorage 持久化儲存: pixelmon_craft_save_v1)
      * ========================================================================= */
-    const STORAGE_KEY = "PIXELMON_CRAFT_SAVE_V1";
+    const STORAGE_KEY = "pixelmon_craft_save_v1";
+    const LEGACY_STORAGE_KEY = "PIXELMON_CRAFT_SAVE_V1";
 
     function parseRawWords(worldId, rawStr) {
       if (!rawStr) return [];
@@ -1222,9 +1392,14 @@
     function getDefaultState() {
       const today = new Date().toISOString().slice(0, 10);
       return {
+        version: 1,
         coins: 50,
+        wood: 5,
+        iron: 3,
+        gold: 2,
         emeralds: 3,
         diamonds: 1,
+        lastBackupAt: null,
         parentPin: "1234",
         settings: {
           zhuyinOn: true,
@@ -1254,9 +1429,9 @@
           claimed: {}
         },
         chests: [
-          { id: "c1", type: "gold", target: 10, reward: "週末多玩 20 分鐘 Minecraft 或寶可夢！", opened: false },
-          { id: "c2", type: "caught", target: 30, reward: "自選一份最喜歡的點心或飲料！", opened: false },
-          { id: "c3", type: "gold", target: 35, reward: "神秘傳說大獎：獲得一包寶可夢卡牌或出遊許願券！", opened: false }
+          { id: "c1", type: "gold", target: 15, reward: "週末多玩 20 分鐘 Minecraft！", opened: false },
+          { id: "c2", type: "diamond_card", target: 5, reward: "自選喜歡的小點心一份！", opened: false },
+          { id: "c3", type: "caught", target: 40, reward: "神秘傳說大獎：獲得一包寶可夢卡牌或出遊許願券！", opened: false }
         ],
         tickets: []
       };
@@ -1264,31 +1439,47 @@
 
     let state = loadState();
     let allWorlds = [];
+    // 跨學期重複單字索引（用於顯示 ✨異色共鳴 標章）
+    let duplicateEnSet = new Set();
+
+    function normalizeLoadedState(parsed) {
+      const def = getDefaultState();
+      const merged = {
+        ...def,
+        ...parsed,
+        wood: typeof parsed.wood === "number" ? parsed.wood : def.wood,
+        iron: typeof parsed.iron === "number" ? parsed.iron : def.iron,
+        gold: typeof parsed.gold === "number" ? parsed.gold : def.gold,
+        emeralds: typeof parsed.emeralds === "number" ? parsed.emeralds : def.emeralds,
+        diamonds: typeof parsed.diamonds === "number" ? parsed.diamonds : def.diamonds,
+        coins: typeof parsed.coins === "number" ? parsed.coins : def.coins,
+        settings: { ...def.settings, ...(parsed.settings || {}) },
+        equipped: { ...def.equipped, ...(parsed.equipped || {}) },
+        progress: parsed.progress || {},
+        wordMasteryByEn: parsed.wordMasteryByEn || {},
+        ownedItems: Array.isArray(parsed.ownedItems) ? parsed.ownedItems : def.ownedItems,
+        customWorlds: Array.isArray(parsed.customWorlds) ? parsed.customWorlds : [],
+        chests: Array.isArray(parsed.chests) ? parsed.chests : def.chests,
+        tickets: Array.isArray(parsed.tickets) ? parsed.tickets : []
+      };
+      const today = new Date().toISOString().slice(0, 10);
+      if (!merged.daily || merged.daily.date !== today) {
+        merged.daily = {
+          date: today,
+          caughtToday: 0,
+          maxComboToday: 0,
+          perfectSpellToday: 0,
+          claimed: {}
+        };
+      }
+      return merged;
+    }
 
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
         if (!raw) return getDefaultState();
-        const parsed = JSON.parse(raw);
-        const def = getDefaultState();
-        const merged = {
-          ...def,
-          ...parsed,
-          settings: { ...def.settings, ...(parsed.settings || {}) },
-          equipped: { ...def.equipped, ...(parsed.equipped || {}) }
-        };
-        // 檢查每日任務跨日重置
-        const today = new Date().toISOString().slice(0, 10);
-        if (!merged.daily || merged.daily.date !== today) {
-          merged.daily = {
-            date: today,
-            caughtToday: 0,
-            maxComboToday: 0,
-            perfectSpellToday: 0,
-            claimed: {}
-          };
-        }
-        return merged;
+        return normalizeLoadedState(JSON.parse(raw));
       } catch (e) {
         return getDefaultState();
       }
@@ -1324,6 +1515,17 @@
         });
       });
       allWorlds = Array.from(worldMap.values());
+
+      // 統計出現超過 1 次的單字（如 dragon, frog, doctor, skin, watch...）標示為 ✨異色共鳴
+      const counts = {};
+      allWorlds.forEach(w => {
+        w.words.forEach(wd => {
+          const k = wd.en.toLowerCase();
+          counts[k] = (counts[k] || 0) + 1;
+        });
+      });
+      duplicateEnSet = new Set(Object.keys(counts).filter(k => counts[k] > 1));
+
       if (!allWorlds.some(w => w.id === state.settings.selectedWorldId) && allWorlds.length > 0) {
         state.settings.selectedWorldId = allWorlds[0].id;
       }
@@ -1346,11 +1548,14 @@
      * ========================================================================= */
     function updateTopBarUI() {
       document.getElementById("statCoins").textContent = state.coins;
+      document.getElementById("statWood").textContent = state.wood;
+      document.getElementById("statIron").textContent = state.iron;
+      document.getElementById("statGold").textContent = state.gold;
       document.getElementById("statEmeralds").textContent = state.emeralds;
       document.getElementById("statDiamonds").textContent = state.diamonds;
 
       const zhBtn = document.getElementById("btnToggleZhuyin");
-      zhBtn.textContent = state.settings.zhuyinOn ? "ㄅㄆㄇ: 開" : "ㄅㄆㄇ: 關";
+      zhBtn.textContent = state.settings.zhuyinOn ? "注音: 開" : "注音: 關";
       document.body.classList.toggle("hide-zhuyin", !state.settings.zhuyinOn);
 
       const sndBtn = document.getElementById("btnToggleSound");
@@ -1381,8 +1586,8 @@
         if (navBtn) {
           const active = t === tabName || (tabName === "battle" && t === "home");
           navBtn.className = active
-            ? "mc-btn bg-emerald-600 text-white py-2 px-1 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1 relative"
-            : "mc-btn bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1 relative";
+            ? "mc-btn min-h-[48px] bg-emerald-600 text-white py-2 px-1 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1 relative"
+            : "mc-btn min-h-[48px] bg-slate-800 text-slate-200 py-2 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1 relative";
         }
       });
 
@@ -1396,8 +1601,12 @@
     /* =========================================================================
      * 首頁渲染：卡匣選擇、快速題號按鈕、馴龍師狀態
      * ========================================================================= */
-    function getTotalStats() {
+    function getTotalStats(targetState = state) {
       let caught = 0;
+      let bronze = 0;
+      let silver = 0;
+      let gold = 0;
+      let blackDiamond = 0;
       let goldOrAbove = 0;
       let bounties = 0;
       const seenKeys = new Set();
@@ -1405,13 +1614,19 @@
         w.words.forEach(word => {
           if (seenKeys.has(word.key)) return;
           seenKeys.add(word.key);
-          const p = getWordProgress(word);
-          if (p.lv >= 1) caught++;
-          if (p.lv >= 3) goldOrAbove++;
-          if (p.bounty) bounties++;
+          const rec = targetState.progress?.[word.key];
+          const sharedLv = targetState.wordMasteryByEn?.[word.en.toLowerCase()] || 0;
+          const lv = Math.max(rec?.lv || 0, sharedLv);
+          if (lv >= 1) caught++;
+          if (lv === 1) bronze++;
+          if (lv === 2) silver++;
+          if (lv === 3) gold++;
+          if (lv >= 4) blackDiamond++;
+          if (lv >= 3) goldOrAbove++;
+          if (rec?.bounty) bounties++;
         });
       });
-      return { caught, goldOrAbove, bounties };
+      return { caught, bronze, silver, gold, blackDiamond, goldOrAbove, bounties };
     }
 
     function getCurrentWorld() {
@@ -1660,18 +1875,18 @@
       if (mode === "stage3") return 3;
       if (mode === "stage4") return 4;
 
-      // 智能進化闖關 (smart)：依卡牌目前等級循序漸進至 QWERTY 默寫
+      // 智能進化闖關 (smart)：依單字熟練度自動推進 Stage 1 -> Stage 2 -> Stage 3 -> Stage 4
       const p = getWordProgress(wordObj);
       if (p.lv === 0) return 1;
-      if (p.lv === 1) return Math.random() < 0.55 ? 2 : 3;
-      return 4; // Lv.2 以上直接進入 QWERTY 全字母默寫以進化黃金/黑鑽閃卡！
+      if (p.lv === 1) return (p.correct || 0) >= 2 ? 3 : 2;
+      return 4; // Lv.2 白銀卡以上自動進入 Stage 4 QWERTY 默寫實戰以晉升黃金/黑鑽閃卡！
     }
 
     function getCardLevelLabel(lv) {
       const labels = [
         "⬛ Lv.0 未收服",
         "🟫 Lv.1 青銅卡",
-        "🟦 Lv.2 鑽石卡",
+        "⬜ Lv.2 白銀卡",
         "🟨 Lv.3 黃金閃卡",
         "🟪 Lv.4 傳說黑鑽閃卡"
       ];
@@ -1701,7 +1916,7 @@
       const stageNames = {
         1: "階段 1：🗡️ 木劍偵查（聽音認義）",
         2: "階段 2：🧱 合成台鍛造（音節拼裝）",
-        3: "階段 3：🧨 鑽石鎬拆彈（雙胞胎陷阱）",
+        3: "階段 3：⛏️ 鑽石鎬挖礦（雙胞胎陷阱）",
         4: "階段 4：🔮 大師球封印（QWERTY 默寫）"
       };
       document.getElementById("battleStageLabel").textContent = stageNames[stage];
@@ -1735,79 +1950,77 @@
       drawPixelMonster(document.getElementById("battleMonsterCanvas"), wd.en, false);
       hideBattleFeedback();
 
-      // 依階段設定中央提示（階段 1 顯示英文考中文；階段 2/3/4 顯示注音中文並自動發音）
+      // 依階段設定中央提示
       const enBox = document.getElementById("promptEnglishBox");
       const zhBox = document.getElementById("promptChineseBox");
 
       if (stage === 1) {
         enBox.innerHTML = `<span class="text-sky-300">${wd.en}</span>`;
-        zhBox.innerHTML = `<span class="text-sm text-slate-400 font-bold">請選出正確的中文意思發動攻擊！</span>`;
+        zhBox.innerHTML = `<span class="text-sm text-slate-400 font-bold">請選出正確的注音中文方塊發動攻擊！</span>`;
       } else if (stage === 2) {
-        enBox.innerHTML = `<span class="text-sm sm:text-base text-emerald-300 font-bold">🧱 點擊發音礦石拼出單字</span>`;
+        enBox.innerHTML = `<span class="text-sm sm:text-base text-emerald-300 font-bold">🧱 點擊發音積木在合成台組裝單字</span>`;
         zhBox.innerHTML = renderChineseRuby(wd.zh);
       } else if (stage === 3) {
-        enBox.innerHTML = `<span class="text-sm sm:text-base text-amber-300 font-bold">🧨 避開雙胞胎陷阱，選出正確拼法！</span>`;
+        enBox.innerHTML = `<span class="text-sm sm:text-base text-amber-300 font-bold">⛏️ 鑽石鎬挖礦：選出正確礦石補上缺口！</span>`;
         zhBox.innerHTML = renderChineseRuby(wd.zh);
       } else {
-        enBox.innerHTML = `<span class="text-xs sm:text-sm px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-200 font-bold">🔮 聽音默寫挑戰（共 ${wd.en.length} 格）</span>`;
+        enBox.innerHTML = `<span class="text-xs sm:text-sm px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-200 font-bold">🔮 大師球默寫封印（共 ${wd.en.length} 格）</span>`;
         zhBox.innerHTML = renderChineseRuby(wd.zh);
       }
 
-      // 渲染對應階段操作介面
       if (stage === 1) renderStage1UI(wd);
       else if (stage === 2) renderStage2UI(wd);
       else if (stage === 3) renderStage3UI(wd);
       else renderStage4UI(wd);
 
-      // 自動唸出標準美式發音
       setTimeout(() => speakWord(wd.en, 0.92), 160);
     }
 
-    function speakCurrentWord(rate) {
-      if (!battleSession) return;
-      const wd = battleSession.queue[battleSession.index]?.word;
-      if (wd) speakWord(wd.en, rate);
-    }
-
-    /* ---------------- 階段 1：木劍偵查（聽音認義 4 選 1） ---------------- */
+    /* ---------------- 階段 1：木劍偵查（聽音看字選正確注音中文） ---------------- */
     function renderStage1UI(wd) {
-      const world = getCurrentWorld();
-      const others = shuffleArray(world.words.filter(x => x.zh !== wd.zh)).slice(0, 3);
-      const options = shuffleArray([wd, ...others]);
+      const allWordsFlat = allWorlds.flatMap(w => w.words);
+      const otherZhs = shuffleArray(
+        Array.from(new Set(allWordsFlat.filter(x => x.zh !== wd.zh).map(x => x.zh)))
+      ).slice(0, 3);
+      const options = shuffleArray([wd.zh, ...otherZhs]);
+      battleSession.stage1Options = options;
 
       const zone = document.getElementById("battleInteractionZone");
       zone.innerHTML = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          ${options.map((opt, idx) => `
-            <button onclick="onStage1Answer(${idx})" data-correct="${opt.key === wd.key}" class="st1-opt mc-btn bg-slate-800 hover:bg-slate-700 text-white py-4 px-4 rounded-2xl text-xl sm:text-2xl font-black flex items-center justify-center min-h-[4.5rem]">
-              <span>${renderChineseRuby(opt.zh)}</span>
-            </button>
-          `).join("")}
+        <div class="space-y-3">
+          <div class="text-center text-xs font-bold text-sky-300">🗡️ 點選正確的中文意思方塊發動屬性斬擊：</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${options.map((zhOpt, idx) => `
+              <button onclick="onStage1Pick(${idx})" class="st1-opt mc-btn min-h-[60px] bg-slate-800 hover:bg-slate-700 text-white py-3.5 px-4 rounded-2xl text-lg sm:text-xl font-black leading-relaxed">
+                ${renderChineseRuby(zhOpt)}
+              </button>
+            `).join("")}
+          </div>
         </div>
       `;
     }
 
-    window.onStage1Answer = function(idx) {
+    window.onStage1Pick = function(idx) {
       if (battleSession.locked) return;
-      const btns = document.querySelectorAll(".st1-opt");
-      const clicked = btns[idx];
-      const isCorrect = clicked.getAttribute("data-correct") === "true";
+      const picked = battleSession.stage1Options[idx];
       const wd = battleSession.queue[battleSession.index].word;
+      const btns = document.querySelectorAll(".st1-opt");
+      const btn = btns[idx];
 
-      if (isCorrect) {
-        clicked.classList.remove("bg-slate-800");
-        clicked.classList.add("bg-emerald-600");
+      if (picked === wd.zh) {
+        btn.classList.remove("bg-slate-800");
+        btn.classList.add("bg-emerald-600");
         handleTurnVictory(wd, 1);
       } else {
-        clicked.classList.remove("bg-slate-800");
-        clicked.classList.add("bg-rose-700");
-        btns.forEach(b => {
-          if (b.getAttribute("data-correct") === "true") {
+        btn.classList.remove("bg-slate-800");
+        btn.classList.add("bg-rose-700");
+        btns.forEach((b, i) => {
+          if (battleSession.stage1Options[i] === wd.zh) {
             b.classList.remove("bg-slate-800");
             b.classList.add("bg-emerald-600");
           }
         });
-        handleTurnEscapeBounty(wd, `正確意思是「${wd.zh}」！它逃跑變成雙倍賞金【🔥懸賞菁英怪】了！`);
+        handleTurnEscapeBounty(wd, `糟糕！「${wd.en}」是「${wd.zh}」，它逃走變成雙倍賞金【🔥懸賞菁英怪】了！`);
       }
     };
 
@@ -1842,7 +2055,7 @@
         if (item) {
           const display = item.text === " " ? "␣ 空白" : item.text;
           slotsHtml += `
-            <button onclick="removeStage2Slot(${i})" class="mc-btn bg-amber-500 text-slate-950 font-black text-xl sm:text-2xl px-4 py-3 rounded-xl min-w-[4.2rem]">
+            <button onclick="removeStage2Slot(${i})" class="mc-btn min-h-[52px] bg-amber-500 text-slate-950 font-black text-xl sm:text-2xl px-4 py-3 rounded-xl min-w-[4.2rem]">
               ${display}
             </button>
           `;
@@ -1858,7 +2071,7 @@
       const tilesHtml = battleSession.stage2Blocks.map(tile => {
         const display = tile.text === " " ? "␣ 空白" : tile.text;
         return `
-          <button onclick="pickStage2Tile(${tile.id})" ${tile.used ? "disabled" : ""} class="mc-btn bg-sky-700 hover:bg-sky-600 text-white font-black text-xl sm:text-2xl px-5 py-3.5 rounded-xl">
+          <button onclick="pickStage2Tile(${tile.id})" ${tile.used ? "disabled" : ""} class="mc-btn min-h-[54px] bg-sky-700 hover:bg-sky-600 text-white font-black text-xl sm:text-2xl px-5 py-3.5 rounded-xl">
             ${display}
           </button>
         `;
@@ -1913,59 +2126,69 @@
       updateStage2DOM();
     };
 
-    /* ---------------- 階段 3：鑽石鎬拆彈（雙胞胎相似字與母音陷阱戰） ---------------- */
-    function generateTwinDistractors(wd, worldWords) {
-      const target = wd.en;
-      // 計算編輯相似度，優先挑出題庫裡的雙胞胎易混淆字 (如 block/black, sled/slide, glass/grass, thin/thick)
-      const scored = worldWords
-        .filter(x => x.en.toLowerCase() !== target.toLowerCase())
-        .map(x => {
-          let dist = Math.abs(x.en.length - target.length);
-          const minL = Math.min(x.en.length, target.length);
-          for (let i = 0; i < minL; i++) {
-            if (x.en[i].toLowerCase() !== target[i].toLowerCase()) dist++;
-          }
-          if (x.en[0].toLowerCase() === target[0].toLowerCase()) dist -= 0.8;
-          return { word: x.en, dist };
-        })
-        .sort((a, b) => a.dist - b.dist);
+    /* ---------------- 階段 3：鑽石鎬挖礦（雙胞胎易混淆母音/子音挖空填補） ---------------- */
+    function buildStage3BlankChallenge(wd) {
+      const word = wd.en;
+      const lower = word.toLowerCase();
 
-      const picks = [];
-      // 製造一個極度相似的母音置換假字，訓練精準辨識
-      const vowelSwapMap = { a: "e", e: "i", i: "a", o: "a", u: "o" };
-      for (let i = 1; i < target.length; i++) {
-        const ch = target[i].toLowerCase();
-        if (vowelSwapMap[ch]) {
-          const fake = target.slice(0, i) + vowelSwapMap[ch] + target.slice(i + 1);
-          if (fake.toLowerCase() !== target.toLowerCase()) {
-            picks.push(fake);
-            break;
-          }
+      const patterns = [
+        { regex: /(oo|ee|ea|oa|ai|ou|ow|ch|sh|th|ck|nk|ng)/i, pool: ["oo", "ee", "ea", "oa", "ai", "ou", "ch", "sh", "th", "ck", "nk", "ng"] },
+        { regex: /([aeiou])/i, pool: ["a", "e", "i", "o", "u"] }
+      ];
+
+      const twinConsonants = [
+        { test: /^(gl|gr)/i, idx: 1, len: 1, opts: ["l", "r", "n", "m"] },
+        { test: /^(bl|br|fl|fr|pl|pr|cl|cr)/i, idx: 1, len: 1, opts: ["l", "r", "s", "t"] }
+      ];
+
+      for (const tc of twinConsonants) {
+        if (tc.test.test(lower) && Math.random() < 0.45) {
+          const ans = word.slice(tc.idx, tc.idx + tc.len);
+          const prefix = word.slice(0, tc.idx);
+          const suffix = word.slice(tc.idx + tc.len);
+          const distractors = tc.opts.filter(o => o.toLowerCase() !== ans.toLowerCase()).slice(0, 3);
+          return { prefix, ans, suffix, options: shuffleArray([ans, ...distractors]) };
         }
       }
 
-      for (const item of scored) {
-        if (picks.length >= 3) break;
-        if (!picks.some(p => p.toLowerCase() === item.word.toLowerCase())) {
-          picks.push(item.word);
+      for (const pat of patterns) {
+        const m = lower.match(pat.regex);
+        if (m && m.index !== undefined) {
+          const idx = m.index;
+          const len = m[0].length;
+          const ans = word.slice(idx, idx + len);
+          const prefix = word.slice(0, idx);
+          const suffix = word.slice(idx + len);
+          const distractors = shuffleArray(pat.pool.filter(p => p.toLowerCase() !== ans.toLowerCase())).slice(0, 3);
+          return { prefix, ans, suffix, options: shuffleArray([ans, ...distractors]) };
         }
       }
-      return picks.slice(0, 3);
+
+      const idx = Math.min(1, word.length - 1);
+      const ans = word[idx];
+      const prefix = word.slice(0, idx);
+      const suffix = word.slice(idx + 1);
+      const distractors = shuffleArray(["a", "e", "i", "o", "u", "r", "l", "n"].filter(x => x !== ans.toLowerCase())).slice(0, 3);
+      return { prefix, ans, suffix, options: shuffleArray([ans, ...distractors]) };
     }
 
     function renderStage3UI(wd) {
-      const allWordsFlat = allWorlds.flatMap(w => w.words);
-      const distractors = generateTwinDistractors(wd, allWordsFlat);
-      const choices = shuffleArray([wd.en, ...distractors]);
+      const challenge = buildStage3BlankChallenge(wd);
+      battleSession.stage3Challenge = challenge;
 
       const zone = document.getElementById("battleInteractionZone");
       zone.innerHTML = `
-        <div class="space-y-3">
-          <div class="text-center text-xs font-bold text-rose-300">🧨 小心雙胞胎假字陷阱！點選完全正確的拼法拆解 TNT：</div>
-          <div class="grid grid-cols-2 gap-3">
-            ${choices.map((choice, idx) => `
-              <button onclick="onStage3Pick(${idx})" data-val="${choice}" class="st3-opt mc-btn bg-slate-800 hover:bg-slate-700 text-white py-4 px-3 rounded-2xl text-xl sm:text-2xl font-black tracking-wide">
-                ${choice}
+        <div class="space-y-4 text-center">
+          <div class="text-xs font-bold text-amber-300">⛏️ 雙胞胎礦脈偵測！請點選正確的字母礦石填入缺口：</div>
+          <div class="inline-flex items-center justify-center gap-1.5 bg-slate-950/90 border-2 border-slate-700 rounded-2xl px-6 py-3.5 text-3xl sm:text-4xl font-black tracking-wider">
+            <span class="text-white">${challenge.prefix}</span>
+            <span id="stage3BlankSlot" class="px-3 py-0.5 rounded-xl bg-amber-500/20 border-2 border-dashed border-amber-400 text-amber-300 min-w-[2.6rem]">?</span>
+            <span class="text-white">${challenge.suffix}</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-xl mx-auto pt-1">
+            ${challenge.options.map((opt, idx) => `
+              <button onclick="onStage3Pick(${idx})" data-val="${opt}" class="st3-opt mc-btn min-h-[56px] bg-slate-800 hover:bg-slate-700 text-sky-200 py-3.5 px-3 rounded-2xl text-2xl font-black tracking-wider flex items-center justify-center gap-1.5">
+                <span class="text-base">💎</span><span>${opt}</span>
               </button>
             `).join("")}
           </div>
@@ -1979,21 +2202,27 @@
       const btn = btns[idx];
       const val = btn.getAttribute("data-val");
       const wd = battleSession.queue[battleSession.index].word;
+      const ans = battleSession.stage3Challenge.ans;
+      const slot = document.getElementById("stage3BlankSlot");
 
-      if (val.toLowerCase() === wd.en.toLowerCase()) {
+      if (val.toLowerCase() === ans.toLowerCase()) {
+        slot.textContent = ans;
+        slot.className = "px-3 py-0.5 rounded-xl bg-emerald-600 border-2 border-emerald-300 text-white";
         btn.classList.remove("bg-slate-800");
-        btn.classList.add("bg-emerald-600");
+        btn.classList.add("bg-emerald-600", "text-white");
         handleTurnVictory(wd, 3);
       } else {
+        slot.textContent = ans;
+        slot.className = "px-3 py-0.5 rounded-xl bg-rose-700 border-2 border-rose-300 text-white";
         btn.classList.remove("bg-slate-800");
-        btn.classList.add("bg-rose-700");
+        btn.classList.add("bg-rose-700", "text-white");
         btns.forEach(b => {
-          if (b.getAttribute("data-val").toLowerCase() === wd.en.toLowerCase()) {
+          if (b.getAttribute("data-val").toLowerCase() === ans.toLowerCase()) {
             b.classList.remove("bg-slate-800");
-            b.classList.add("bg-emerald-600");
+            b.classList.add("bg-emerald-600", "text-white");
           }
         });
-        handleTurnEscapeBounty(wd, `轟！踩到雙胞胎陷阱了！正確拼法是「${wd.en}」，它變成懸賞菁英怪稍後會再出現！`);
+        handleTurnEscapeBounty(wd, `挖錯礦脈啦！正確拼法是「${wd.en}」，它逃跑變成雙倍賞金【🔥懸賞菁英怪】了！`);
       }
     };
 
@@ -2006,10 +2235,7 @@
 
     function renderStage4UI(wd) {
       const target = wd.en;
-      battleSession.stage4Chars = Array.from(target).map(ch => {
-        // 連字號 `-` 或空白格 ` ` 自動預填標示或允許按鍵輸入，避免二年級生因標點卡關
-        return "";
-      });
+      battleSession.stage4Chars = Array.from(target).map(() => "");
       battleSession.stage4LockedCorrect = Array(target.length).fill(false);
       battleSession.stage4Cursor = 0;
 
@@ -2070,7 +2296,7 @@
       const keyboardHtml = QWERTY_ROWS.map((row, rIdx) => `
         <div class="flex justify-center gap-1 sm:gap-1.5 ${rIdx === 1 ? 'px-2 sm:px-5' : ''}">
           ${row.map(letter => `
-            <button onclick="onQwertyKey('${letter}')" class="mc-btn flex-1 max-w-[3.2rem] h-12 sm:h-14 rounded-xl bg-slate-700 hover:bg-slate-600 active:bg-sky-500 text-white font-black text-lg sm:text-xl uppercase">
+            <button onclick="onQwertyKey('${letter}')" class="mc-btn flex-1 max-w-[3.4rem] min-h-[48px] h-12 sm:h-14 rounded-xl bg-slate-700 hover:bg-slate-600 active:bg-sky-500 text-white font-black text-lg sm:text-xl uppercase">
               ${letter}
             </button>
           `).join("")}
@@ -2079,37 +2305,34 @@
 
       const specialKeysHtml = (hasHyphen || hasSpace) ? `
         <div class="flex justify-center gap-2 pt-1">
-          ${hasHyphen ? `<button onclick="onQwertyKey('-')" class="mc-btn bg-indigo-700 hover:bg-indigo-600 text-white font-black px-5 py-2.5 rounded-xl text-sm">輸入連字號 [ - ]</button>` : ""}
-          ${hasSpace ? `<button onclick="onQwertyKey(' ')" class="mc-btn bg-indigo-700 hover:bg-indigo-600 text-white font-black px-6 py-2.5 rounded-xl text-sm">輸入空白格 [ ␣ ]</button>` : ""}
+          ${hasHyphen ? `<button onclick="onQwertyKey('-')" class="mc-btn min-h-[48px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-sm animate-pulse">連字號 [ - ]</button>` : ""}
+          ${hasSpace ? `<button onclick="onQwertyKey(' ')" class="mc-btn min-h-[48px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-6 py-2.5 rounded-xl text-sm animate-pulse">空白鍵 [ SPACE ]</button>` : ""}
         </div>
       ` : "";
 
       const zone = document.getElementById("battleInteractionZone");
       zone.innerHTML = `
         <div class="space-y-3">
-          <!-- 填字方塊槽 -->
           <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 py-1">
             ${slotsHtml}
           </div>
 
-          ${ (hasHyphen || hasSpace) ? `<div class="text-center text-xs text-indigo-300 font-bold">💡 此單字包含特殊符號格（已標示於藍框），可直接按下方符號鍵或自動跳格！</div>` : "" }
+          ${ (hasHyphen || hasSpace) ? `<div class="text-center text-xs text-amber-300 font-bold">💡 此單字包含連字號或空白格（已於填字格標示），可點選下方高亮鍵或直接輸入下一個字母自動跳格！</div>` : "" }
 
-          <!-- 遊戲專屬大顆像素 QWERTY 鍵盤（杜絕 iPad 系統輸入法自動拼字洩題） -->
           <div class="space-y-1.5 pt-1 max-w-2xl mx-auto">
             ${keyboardHtml}
             ${specialKeysHtml}
           </div>
 
-          <!-- 功能動作列：退格、提示1字母、發射大師球封印 -->
           <div class="grid grid-cols-12 gap-2 max-w-2xl mx-auto pt-2">
-            <button onclick="onQwertyBackspace()" class="col-span-3 mc-btn bg-slate-800 hover:bg-slate-700 text-rose-300 font-black py-3 rounded-xl text-sm sm:text-base">
+            <button onclick="onQwertyBackspace()" class="col-span-3 mc-btn min-h-[50px] bg-slate-800 hover:bg-slate-700 text-rose-300 font-black py-3 rounded-xl text-sm sm:text-base">
               ⌫ 退格
             </button>
-            <button onclick="onStage4Hint()" class="col-span-4 mc-btn bg-amber-600 hover:bg-amber-500 text-white font-black py-3 rounded-xl text-xs sm:text-base">
-              💡 提示1字母
+            <button onclick="onStage4Hint()" class="col-span-4 mc-btn min-h-[50px] bg-amber-600 hover:bg-amber-500 text-white font-black py-3 rounded-xl text-xs sm:text-sm">
+              💡 首字母/音節提示
             </button>
-            <button onclick="submitStage4Spell()" class="col-span-5 mc-btn bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black py-3 rounded-xl text-sm sm:text-base">
-              ⚔️ 發射封印！
+            <button onclick="submitStage4Spell()" class="col-span-5 mc-btn min-h-[50px] bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black py-3 rounded-xl text-sm sm:text-base">
+              送出攻擊 ⚡
             </button>
           </div>
         </div>
@@ -2122,7 +2345,6 @@
       let idx = findNextEditableSlot(0);
       if (idx === -1) return;
 
-      // 若目前格剛好是 `-` 或空白，而孩子直接按了下一個英文字母，貼心自動幫他填入符號格並推進一格！
       const expectedAtIdx = wd.en[idx];
       if ((expectedAtIdx === "-" || expectedAtIdx === " ") && ch !== expectedAtIdx) {
         battleSession.stage4Chars[idx] = expectedAtIdx;
@@ -2164,7 +2386,7 @@
     window.onStage4Hint = function() {
       if (battleSession.locked) return;
       const wd = battleSession.queue[battleSession.index].word;
-      // 找出第一個尚未填對的格子直接鎖定填入綠寶石
+      const blocks = splitWordIntoBlocks(wd.en).join(" - ");
       for (let i = 0; i < wd.en.length; i++) {
         if (battleSession.stage4Chars[i].toLowerCase() !== wd.en[i].toLowerCase()) {
           playSfx("place");
@@ -2172,7 +2394,7 @@
           battleSession.stage4Chars[i] = wd.en[i];
           battleSession.stage4LockedCorrect[i] = true;
           updateStage4DOM(wd);
-          showBattleFeedback(`💡 已召喚綠寶石提示第 ${i + 1} 個字母！由於使用提示，這隻怪獸稍後會以懸賞怪再讓你無提示練習一次喔！`, "info");
+          showBattleFeedback(`💡 已提示字母（音節拆解共 ${blocks.split(" - ").length} 拍）！提醒：需 100% 不靠提示拼對才能晉升黃金閃卡，這隻怪獸稍後會再出來讓你無提示挑戰喔！`, "info");
           return;
         }
       }
@@ -2183,10 +2405,10 @@
       const wd = battleSession.queue[battleSession.index].word;
       const target = wd.en;
 
-      // 自動補齊未填的連字號或空白格（若兩旁字母都已填寫）
       for (let i = 0; i < target.length; i++) {
-        if ((target[i] === "-" || target[i] === " ") && !battleSession.stage4Chars[i]) {
+        if ((target[i] === "-" || target[i] === " ") && battleSession.stage4Chars[i] === "") {
           battleSession.stage4Chars[i] = target[i];
+          battleSession.stage4LockedCorrect[i] = true;
         }
       }
 
@@ -2208,7 +2430,6 @@
       if (wrongIndices.length === 0) {
         handleTurnVictory(wd, 4);
       } else {
-        // 局部修正機制：拼對的格子鎖定綠寶石，只震動裂開拼錯的格子讓孩子立刻訂正！
         battleSession.hadMistakeOnCurrent = true;
         battleSession.combo = 0;
         document.getElementById("comboBadge").textContent = `🔥 0 連擊`;
@@ -2223,7 +2444,7 @@
       }
     };
 
-    /* ---------------- 戰鬥勝負結算、卡牌進化與懸賞怪回流 ---------------- */
+    /* ---------------- 戰鬥勝負結算、方塊大師球收服動畫、卡牌進化與懸賞怪回流 ---------------- */
     function showBattleFeedback(msg, type = "success") {
       const banner = document.getElementById("battleFeedbackBanner");
       banner.classList.remove("hidden");
@@ -2242,7 +2463,6 @@
     }
 
     function enqueueBountyReappear(wd) {
-      // 確保同一個單字在當前剩餘佇列中不會重複塞入太多次
       const remaining = battleSession.queue.slice(battleSession.index + 1);
       if (remaining.filter(x => x.word.key === wd.key).length >= 1) return;
       const insertPos = Math.min(battleSession.queue.length, battleSession.index + 3);
@@ -2252,11 +2472,24 @@
       });
     }
 
+    function triggerMasterBallCaptureAnim() {
+      const ball = document.getElementById("masterBallFx");
+      if (!ball) return;
+      ball.classList.remove("hidden", "ball-capture-anim");
+      void ball.offsetWidth;
+      ball.classList.add("ball-capture-anim");
+      setTimeout(() => {
+        ball.classList.add("hidden");
+        ball.classList.remove("ball-capture-anim");
+      }, 880);
+    }
+
     function handleTurnVictory(wd, stage) {
       battleSession.locked = true;
       const wrap = document.getElementById("monsterCanvasWrap");
       wrap.classList.remove("monster-idle");
       wrap.classList.add("monster-hit");
+      triggerMasterBallCaptureAnim();
 
       const cleanPerfect = !battleSession.usedHintOnCurrent && !battleSession.hadMistakeOnCurrent;
       const turn = battleSession.queue[battleSession.index];
@@ -2264,7 +2497,6 @@
       const rarity = getWordRarity(wd.en);
       const isBountyKill = (turn.isRetryBounty || prevRec.bounty) && cleanPerfect;
 
-      // 計算連擊與掉落獎勵
       if (cleanPerfect) {
         battleSession.combo++;
         battleSession.maxCombo = Math.max(battleSession.maxCombo, battleSession.combo);
@@ -2272,19 +2504,55 @@
       }
 
       const bountyMult = isBountyKill ? 2 : 1;
-      const gainedCoins = Math.round((8 + stage * 4 + Math.min(10, battleSession.combo * 2)) * rarity.rewardMult * bountyMult);
-      const gainedEmerald = (stage === 4 && cleanPerfect) || isBountyKill ? 1 * bountyMult : 0;
-      const gainedDiamond = (rarity.isBoss && stage === 4 && cleanPerfect) ? 1 : 0;
+      const eqMult = getEquipmentBonusMultiplier();
+      const gainedCoins = Math.round((8 + stage * 4 + Math.min(12, battleSession.combo * 2)) * rarity.rewardMult * bountyMult * eqMult);
+
+      let gainedWood = 0, gainedIron = 0, gainedGold = 0, gainedEmerald = 0, gainedDiamond = 0;
+      const oreDropLabels = [];
+
+      if (rarity.stars <= 2) {
+        gainedWood = 1 * bountyMult;
+        oreDropLabels.push(`+${gainedWood}🪵`);
+        if (cleanPerfect && stage >= 2) {
+          gainedIron = 1 * bountyMult;
+          oreDropLabels.push(`+${gainedIron}🥈`);
+        }
+      } else if (rarity.stars === 3) {
+        gainedGold = 1 * bountyMult;
+        oreDropLabels.push(`+${gainedGold}🥇`);
+        if (cleanPerfect && (stage >= 3 || isBountyKill)) {
+          gainedEmerald = 1 * bountyMult;
+          oreDropLabels.push(`+${gainedEmerald}💚`);
+        }
+      } else {
+        gainedEmerald = 1 * bountyMult;
+        oreDropLabels.push(`+${gainedEmerald}💚`);
+        if (cleanPerfect && stage === 4) {
+          gainedDiamond = 1 * bountyMult;
+          oreDropLabels.push(`+${gainedDiamond}💎`);
+        } else if (cleanPerfect) {
+          gainedGold = 2 * bountyMult;
+          oreDropLabels.push(`+${gainedGold}🥇`);
+        }
+      }
+
+      if (stage === 4 && cleanPerfect && gainedEmerald === 0) {
+        gainedEmerald = 1 * bountyMult;
+        oreDropLabels.push(`+${gainedEmerald}💚`);
+      }
 
       state.coins += gainedCoins;
+      state.wood += gainedWood;
+      state.iron += gainedIron;
+      state.gold += gainedGold;
       state.emeralds += gainedEmerald;
       state.diamonds += gainedDiamond;
+
       battleSession.earnedCoins += gainedCoins;
       battleSession.earnedEmeralds += gainedEmerald;
       battleSession.earnedDiamonds += gainedDiamond;
       battleSession.caughtCount++;
 
-      // 更新卡牌四階進化等級
       let newLv = prevRec.lv || 0;
       let spellStreak = prevRec.spellStreak || 0;
       let stillBounty = prevRec.bounty || false;
@@ -2296,14 +2564,13 @@
           spellStreak++;
           stillBounty = false;
           if (newLv < 3) {
-            newLv = 3; // 通過無提示 QWERTY 默寫 -> 進化黃金閃卡！
+            newLv = 3;
             battleSession.evolvedGoldCount++;
           } else if (newLv === 3 && spellStreak >= 2) {
-            newLv = 4; // 連續無提示默寫精通 -> 進化傳說黑鑽閃卡！
+            newLv = 4;
           }
           state.daily.perfectSpellToday++;
         } else {
-          // 默寫過程有按提示或曾拼錯局部字母：標記為懸賞菁英怪，隔 2 題再出來無提示挑戰一次！
           stillBounty = true;
           spellStreak = 0;
           if (newLv < 2) newLv = 2;
@@ -2322,7 +2589,6 @@
         spellStreak,
         bounty: stillBounty
       };
-      // 跨學期同英文單字共享最高星級（如 dragon 在小一與小二皆有）
       const lowerEn = wd.en.toLowerCase();
       state.wordMasteryByEn[lowerEn] = Math.max(state.wordMasteryByEn[lowerEn] || 0, newLv);
 
@@ -2336,12 +2602,10 @@
       }
       speakWord(wd.en, 0.95);
 
-      let msg = `⚔️ 收服成功！「${wd.en} (${wd.zh})」＋${gainedCoins}🪙`;
-      if (gainedEmerald > 0) msg += ` ＋${gainedEmerald}💚`;
-      if (gainedDiamond > 0) msg += ` ＋${gainedDiamond}💎`;
-      if (isBountyKill) msg = `🔥 雙倍賞金獵殺成功！` + msg;
+      let msg = `🔮 收服「${wd.en} (${wd.zh})」+${gainedCoins}🪙 ${oreDropLabels.join(" ")}`;
+      if (isBountyKill) msg = `🔥 雙倍賞金獵殺！` + msg;
       if (newLv > (prevRec.lv || 0)) {
-        msg += ` ｜ ✨進化為【${getCardLevelLabel(newLv)}】！`;
+        msg += ` ｜ ✨進化【${getCardLevelLabel(newLv)}】！`;
       }
       showBattleFeedback(msg, "success");
 
@@ -2350,7 +2614,7 @@
         wrap.classList.add("monster-idle");
         battleSession.index++;
         loadNextBattleTurn();
-      }, 1250);
+      }, 1280);
     }
 
     function handleTurnEscapeBounty(wd, reasonMsg) {
@@ -2460,6 +2724,7 @@
         const rarity = getWordRarity(wd.en);
         const cardClass = `card-lv${Math.min(4, p.lv)}`;
         const starStr = "★".repeat(rarity.stars);
+        const isResonant = duplicateEnSet.has(wd.en.toLowerCase());
         return `
           <div onclick="openCardDetail('${wd.worldId}', ${wd.no})" class="${cardClass} rounded-2xl p-3 cursor-pointer transition transform hover:-translate-y-1 flex flex-col items-center text-center relative">
             <div class="w-full flex items-center justify-between text-[11px] font-black mb-1">
@@ -2467,6 +2732,7 @@
               <span class="${rarity.isBoss ? 'text-amber-300' : 'text-slate-300'}">${starStr}</span>
             </div>
             ${p.bounty ? `<span class="absolute top-8 right-2 text-[10px] bg-rose-600 text-white px-1.5 py-0.5 rounded font-black">🔥懸賞</span>` : ""}
+            ${isResonant ? `<span class="absolute top-8 left-2 text-[10px] bg-indigo-600/90 border border-indigo-300/60 text-indigo-100 px-1.5 py-0.5 rounded font-black" title="跨學期共鳴單字">✨異色共鳴</span>` : ""}
             <canvas data-dex-word="${wd.en}" data-dex-sil="${p.lv === 0}" width="72" height="72" class="pixel-canvas w-16 h-16 my-1"></canvas>
             <div class="font-black text-base text-white tracking-wide leading-tight mt-1">${wd.en}</div>
             <div class="text-xs font-bold text-amber-200 mt-1 leading-relaxed">${renderChineseRuby(wd.zh)}</div>
@@ -2533,46 +2799,55 @@
     };
 
     /* =========================================================================
-     * 方塊裝備工坊 (購買武器、盔甲、寵物小龍並即時換裝)
+     * 方塊裝備工坊 (五階礦石鍛造武器、戰甲龍翼、寵物小龍並即時換裝)
      * ========================================================================= */
     function renderCraftShop() {
       drawHeroAvatar(document.getElementById("craftHeroPreview"));
+
+      document.getElementById("craftStatCoins").textContent = state.coins;
+      document.getElementById("craftStatWood").textContent = state.wood;
+      document.getElementById("craftStatIron").textContent = state.iron;
+      document.getElementById("craftStatGold").textContent = state.gold;
+      document.getElementById("craftStatEmeralds").textContent = state.emeralds;
+      document.getElementById("craftStatDiamonds").textContent = state.diamonds;
+
       const wName = SHOP_ITEMS.weapons.find(x => x.id === state.equipped.weapon)?.name || "";
       const aName = SHOP_ITEMS.armors.find(x => x.id === state.equipped.armor)?.name || "";
       const pName = SHOP_ITEMS.pets.find(x => x.id === state.equipped.pet)?.name || "";
-      document.getElementById("equippedSummaryText").textContent = `目前穿戴：${wName} ｜ ${aName} ｜ ${pName}`;
+      const bonusPct = Math.round((getEquipmentBonusMultiplier() - 1) * 100);
+      document.getElementById("equippedSummaryText").textContent = `目前穿戴：${wName} ｜ ${aName} ｜ ${pName}（戰鬥金幣加成 +${bonusPct}%）`;
 
       const categories = [
         { key: "weapons", slot: "weapon", title: "⚔️ 神兵武器鍛造台" },
-        { key: "armors", slot: "armor", title: "🛡️ 附魔戰甲鍛造台" },
+        { key: "armors", slot: "armor", title: "🛡️ 附魔戰甲 & 龍翼鍛造台" },
         { key: "pets", slot: "pet", title: "🐉 馴龍夥伴孵化巢" }
       ];
 
-      const currencyIcons = { coins: "🪙", emeralds: "💚", diamonds: "💎" };
+      const currencyIcons = { coins: "🪙 金幣", wood: "🪵 木材", iron: "🥈 鐵錠", gold: "🥇 黃金", emeralds: "💚 綠寶石", diamonds: "💎 鑽石" };
 
       document.getElementById("shopCategoriesContainer").innerHTML = categories.map(cat => `
         <div class="mc-panel rounded-2xl p-4 space-y-3">
           <h3 class="text-base font-black text-amber-300">${cat.title}</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             ${SHOP_ITEMS[cat.key].map(item => {
               const owned = state.ownedItems.includes(item.id);
               const isEq = state.equipped[cat.slot] === item.id;
               return `
                 <div class="rounded-xl p-3 border-2 flex flex-col justify-between ${isEq ? 'border-emerald-400 bg-emerald-950/40' : 'border-slate-700 bg-slate-900/80'}">
                   <div>
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-1">
                       <span class="font-black text-sm text-white">${item.name}</span>
-                      <span class="w-4 h-4 rounded-sm border border-white/40" style="background:${item.blade || item.helm || item.color || '#334155'}"></span>
+                      <span class="w-4 h-4 rounded-sm border border-white/40 shrink-0" style="background:${item.blade || item.helm || item.color || '#334155'}"></span>
                     </div>
                     <p class="text-xs text-slate-400 mt-1">${item.desc}</p>
                   </div>
                   <div class="mt-3">
                     ${
                       isEq
-                        ? `<button disabled class="mc-btn w-full bg-emerald-700 text-white text-xs font-black py-2 rounded-lg">✅ 裝備中</button>`
+                        ? `<button disabled class="mc-btn min-h-[44px] w-full bg-emerald-700 text-white text-xs font-black py-2 rounded-lg">✅ 裝備中</button>`
                         : owned
-                          ? `<button onclick="equipShopItem('${cat.slot}', '${item.id}')" class="mc-btn w-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-black py-2 rounded-lg">穿戴裝備</button>`
-                          : `<button onclick="buyShopItem('${cat.key}', '${cat.slot}', '${item.id}')" class="mc-btn w-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black py-2 rounded-lg">鍛造 (${currencyIcons[item.costType]} ${item.cost})</button>`
+                          ? `<button onclick="equipShopItem('${cat.slot}', '${item.id}')" class="mc-btn min-h-[44px] w-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-black py-2 rounded-lg">穿戴裝備</button>`
+                          : `<button onclick="buyShopItem('${cat.key}', '${cat.slot}', '${item.id}')" class="mc-btn min-h-[44px] w-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black py-2 rounded-lg">鍛造 (${currencyIcons[item.costType]} ${item.cost})</button>`
                     }
                   </div>
                 </div>
@@ -2586,15 +2861,22 @@
     window.buyShopItem = function(catKey, slot, itemId) {
       const item = SHOP_ITEMS[catKey].find(x => x.id === itemId);
       if (!item) return;
-      if (state[item.costType] < item.cost) {
+      if ((state[item.costType] || 0) < item.cost) {
         playSfx("escape");
-        const names = { coins: "金幣 🪙", emeralds: "綠寶石 💚（默寫通關可獲得）", diamonds: "鑽石 💎（默寫擊敗★5傳說長單字可獲得）" };
+        const names = {
+          coins: "金幣 🪙",
+          wood: "木材 🪵（擊敗 ★2 普通方塊怪掉落）",
+          iron: "鐵錠 🥈（完美擊敗 ★2 普通方塊怪掉落）",
+          gold: "黃金 🥇（擊敗 ★3 稀有菁英怪掉落）",
+          emeralds: "綠寶石 💚（默寫通關或擊敗 ★3/★5 怪獸掉落）",
+          diamonds: "鑽石 💎（默寫封印 ★5 傳說神獸長單字掉落）"
+        };
         showModal(`
           <div class="text-center space-y-3">
             <div class="text-4xl">⛏️</div>
-            <h3 class="text-lg font-black text-amber-300">礦石材料還不夠喔！</h3>
-            <p class="text-xs text-slate-300">還需要更多 <span class="text-white font-bold">${names[item.costType]}</span> 才能鍛造「${item.name}」！快去戰場收服單字怪獸挖礦吧！</p>
-            <button onclick="closeModal()" class="mc-btn bg-emerald-600 text-white font-black px-5 py-2 rounded-xl text-sm">出發去賺礦石！</button>
+            <h3 class="text-lg font-black text-amber-300">鍛造礦石還不夠喔！</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">還需要收集更多 <span class="text-white font-bold">${names[item.costType]}</span> 才能合成「${item.name}」！</p>
+            <button onclick="closeModal()" class="mc-btn min-h-[46px] bg-emerald-600 text-white font-black px-5 py-2 rounded-xl text-sm">出發去收服怪獸挖礦！</button>
           </div>
         `);
         return;
@@ -2608,21 +2890,34 @@
     };
 
     window.equipShopItem = function(slot, itemId) {
-      playSfx("place");
+      if (!state.ownedItems.includes(itemId)) return;
       state.equipped[slot] = itemId;
+      playSfx("place");
       saveState();
       renderCraftShop();
     };
 
     /* =========================================================================
-     * 每日任務與神秘寶箱（真實世界獎勵兌換券）
+     * 每日任務與神秘寶箱（真實世界獎勵兌換券 & 爸媽蓋章核銷）
      * ========================================================================= */
     function getDailyQuestConfigs() {
       return [
-        { id: "q_catch5", title: "今日收服 5 隻單字怪獸", cur: state.daily.caughtToday, target: 5, rewardText: "🪙 +60 金幣", apply: () => { state.coins += 60; } },
-        { id: "q_combo5", title: "單局達成 5 連擊 (Combo)", cur: state.daily.maxComboToday, target: 5, rewardText: "💚 +5 綠寶石", apply: () => { state.emeralds += 5; } },
+        { id: "q_catch5", title: "今日收服 5 隻單字怪獸", cur: state.daily.caughtToday, target: 5, rewardText: "🪙 +60 金幣 & 🪵 +3 木材", apply: () => { state.coins += 60; state.wood += 3; } },
+        { id: "q_combo5", title: "單局達成 5 連擊 (Combo)", cur: state.daily.maxComboToday, target: 5, rewardText: "💚 +5 綠寶石 & 🥈 +3 鐵錠", apply: () => { state.emeralds += 5; state.iron += 3; } },
         { id: "q_spell3", title: "無提示 QWERTY 默寫封印 3 隻怪獸", cur: state.daily.perfectSpellToday, target: 3, rewardText: "💎 +2 鑽石 & 🪙 +80", apply: () => { state.diamonds += 2; state.coins += 80; } }
       ];
+    }
+
+    function getChestCurrentValue(chest, stats) {
+      if (chest.type === "gold") return stats.goldOrAbove;
+      if (chest.type === "diamond_card") return stats.blackDiamond;
+      return stats.caught;
+    }
+
+    function getChestTypeLabel(type) {
+      if (type === "gold") return "🟨 收集黃金閃卡";
+      if (type === "diamond_card") return "🟪 收集傳說黑鑽卡";
+      return "🐉 總收服怪獸";
     }
 
     function updateQuestNotificationBadge() {
@@ -2631,8 +2926,7 @@
       const stats = getTotalStats();
       const hasClaimableChest = state.chests.some(c => {
         if (c.opened) return false;
-        const val = c.type === "gold" ? stats.goldOrAbove : stats.caught;
-        return val >= c.target;
+        return getChestCurrentValue(c, stats) >= c.target;
       });
       const badge = document.getElementById("questBadge");
       if (badge) badge.classList.toggle("hidden", !(hasClaimableQuest || hasClaimableChest));
@@ -2658,10 +2952,10 @@
             </div>
             ${
               claimed
-                ? `<button disabled class="mc-btn bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">✅ 今日已領取</button>`
+                ? `<button disabled class="mc-btn min-h-[44px] bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">✅ 今日已領取</button>`
                 : done
-                  ? `<button onclick="claimDailyQuest('${q.id}')" class="mc-btn bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black py-2 rounded-lg animate-pulse">🎁 領取任務賞金！</button>`
-                  : `<button disabled class="mc-btn bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">尚未達標</button>`
+                  ? `<button onclick="claimDailyQuest('${q.id}')" class="mc-btn min-h-[44px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black py-2 rounded-lg animate-pulse">🎁 領取任務賞金！</button>`
+                  : `<button disabled class="mc-btn min-h-[44px] bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">尚未達標</button>`
             }
           </div>
         `;
@@ -2670,8 +2964,8 @@
       // 渲染家長設定的神秘寶箱
       const stats = getTotalStats();
       document.getElementById("rewardChestsList").innerHTML = state.chests.map(c => {
-        const curVal = c.type === "gold" ? stats.goldOrAbove : stats.caught;
-        const typeLabel = c.type === "gold" ? "🟨 收集黃金閃卡" : "🐉 總收服怪獸";
+        const curVal = getChestCurrentValue(c, stats);
+        const typeLabel = getChestTypeLabel(c.type);
         const ready = curVal >= c.target;
         const pct = Math.min(100, Math.round((curVal / c.target) * 100));
 
@@ -2690,34 +2984,76 @@
             </div>
             ${
               c.opened
-                ? `<button disabled class="mc-btn bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">🎉 已開箱抽出兌換券</button>`
+                ? `<button disabled class="mc-btn min-h-[44px] bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">🎉 已開箱抽出兌換券</button>`
                 : ready
-                  ? `<button onclick="openParentChest('${c.id}')" class="mc-btn bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-xs font-black py-2.5 rounded-lg">✨ 打開傳說神秘寶箱！</button>`
-                  : `<button disabled class="mc-btn bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">繼續努力收服閃卡吧！</button>`
+                  ? `<button onclick="openParentChest('${c.id}')" class="mc-btn min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-xs font-black py-2.5 rounded-lg">✨ 打開傳說神秘寶箱！</button>`
+                  : `<button disabled class="mc-btn min-h-[44px] bg-slate-800 text-slate-400 text-xs font-bold py-2 rounded-lg">繼續努力收服閃卡吧！</button>`
             }
           </div>
         `;
       }).join("");
 
-      // 渲染已開出的金色獎勵兌換券
+      // 渲染已開出的金色獎勵兌換券（支援在卡片上點擊輸入家長 PIN 直接蓋章核銷！）
       const ticketsEl = document.getElementById("myTicketsList");
       if (state.tickets.length === 0) {
         ticketsEl.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-4 text-center">目前還沒有打開過神秘寶箱，集滿黃金閃卡就能抽出金色獎勵券給爸爸媽媽兌換喔！</div>`;
       } else {
         ticketsEl.innerHTML = state.tickets.map(tk => `
-          <div class="rounded-xl p-3.5 border-2 ${tk.redeemed ? 'border-slate-700 bg-slate-900/60 opacity-65' : 'border-amber-400 bg-gradient-to-r from-amber-950/80 to-slate-900'} flex items-center justify-between gap-3">
+          <div class="rounded-xl p-3.5 border-2 ${tk.redeemed ? 'border-slate-700 bg-slate-900/60 opacity-70' : 'border-amber-400 bg-gradient-to-r from-amber-950/80 to-slate-900'} flex items-center justify-between gap-3">
             <div>
-              <div class="text-[11px] font-black ${tk.redeemed ? 'text-slate-400' : 'text-amber-300'}">
-                ${tk.redeemed ? "✅ 家長已核銷兌換" : "🎫 金色傳說兌換券（請出示給爸媽）"}
+              <div class="text-[11px] font-black ${tk.redeemed ? 'text-emerald-400' : 'text-amber-300'}">
+                ${tk.redeemed ? "✅ 已兌換蓋章完畢" : "🎫 金色傳說兌換券（請出示給爸媽）"}
               </div>
               <div class="font-black text-sm text-white mt-1">${tk.reward}</div>
               <div class="text-[11px] text-slate-400 mt-0.5">獲得日期：${tk.date}</div>
             </div>
-            <div class="text-3xl">${tk.redeemed ? "🏅" : "👑"}</div>
+            <div>
+              ${
+                tk.redeemed
+                  ? `<span class="text-2xl">🏅</span>`
+                  : `<button onclick="promptStampTicketWithPin('${tk.id}')" class="mc-btn min-h-[42px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3 py-1.5 rounded-xl">爸媽蓋章</button>`
+              }
+            </div>
           </div>
         `).join("");
       }
     }
+
+    window.promptStampTicketWithPin = function(tkId) {
+      const tk = state.tickets.find(t => t.id === tkId);
+      if (!tk || tk.redeemed) return;
+      showModal(`
+        <div class="text-center space-y-3">
+          <div class="text-4xl">👑</div>
+          <h3 class="text-lg font-black text-amber-300">家長蓋章核銷獎勵券</h3>
+          <p class="text-sm font-bold text-white">「${tk.reward}」</p>
+          <p class="text-xs text-slate-400">請爸爸媽媽輸入家長密碼確認已兌換：</p>
+          <input type="password" id="modalStampPinInput" inputmode="numeric" placeholder="家長密碼" class="w-40 bg-slate-900 border-2 border-slate-600 rounded-xl px-3 py-2 text-center text-base font-black text-amber-300 outline-none" />
+          <div id="modalStampPinErr" class="hidden text-xs text-rose-400 font-bold">密碼不正確喔！</div>
+          <div class="flex justify-center gap-2 pt-2">
+            <button onclick="confirmStampTicketWithPin('${tk.id}')" class="mc-btn min-h-[46px] bg-emerald-600 text-white font-black px-5 py-2 rounded-xl text-xs">✅ 蓋章標記已兌換</button>
+            <button onclick="closeModal()" class="mc-btn min-h-[46px] bg-slate-700 text-white font-bold px-4 py-2 rounded-xl text-xs">取消</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.confirmStampTicketWithPin = function(tkId) {
+      const pin = document.getElementById("modalStampPinInput")?.value.trim();
+      if (pin !== state.parentPin) {
+        playSfx("escape");
+        document.getElementById("modalStampPinErr")?.classList.remove("hidden");
+        return;
+      }
+      const tk = state.tickets.find(t => t.id === tkId);
+      if (tk) {
+        tk.redeemed = true;
+        playSfx("capture");
+        saveState();
+        closeModal();
+        renderQuestsAndChests();
+      }
+    };
 
     window.claimDailyQuest = function(qId) {
       const q = getDailyQuestConfigs().find(x => x.id === qId);
@@ -2733,8 +3069,7 @@
       const chest = state.chests.find(c => c.id === chestId);
       if (!chest || chest.opened) return;
       const stats = getTotalStats();
-      const curVal = chest.type === "gold" ? stats.goldOrAbove : stats.caught;
-      if (curVal < chest.target) return;
+      if (getChestCurrentValue(chest, stats) < chest.target) return;
 
       playSfx("chest");
       chest.opened = true;
@@ -2755,23 +3090,41 @@
           <div class="p-4 rounded-2xl border-2 border-amber-400 bg-amber-950/60 text-white font-black text-base shadow-lg">
             👑 ${ticket.reward}
           </div>
-          <p class="text-xs text-slate-300">這張兌換券已經收進你的「任務寶箱」背包，快拿平板給爸爸媽媽看並兌換獎勵吧！</p>
-          <button onclick="closeModal()" class="mc-btn bg-amber-400 text-slate-950 font-black px-6 py-2.5 rounded-xl text-sm">太棒了！收進背包</button>
+          <p class="text-xs text-slate-300">這張兌換券已經收進你的「神秘寶箱」背包，快拿平板給爸爸媽媽看並蓋章兌換獎勵吧！</p>
+          <button onclick="closeModal()" class="mc-btn min-h-[48px] bg-amber-400 text-slate-950 font-black px-6 py-2.5 rounded-xl text-sm">太棒了！收進背包</button>
         </div>
       `);
     };
 
     /* =========================================================================
-     * 家長管理後台（密碼解鎖、題庫批次匯入、GitHub 原始碼產生器、JSON 備份）
+     * 家長管理後台（3大分頁 + PMC1:... UTF-8 安全 Base64 存檔引繼碼與預覽還原系統）
      * ========================================================================= */
     let parentUnlocked = false;
+    let currentParentSubTab = "backup";
+    let pendingRestoreData = null;
 
     function initParentTab() {
       document.getElementById("parentLockBox").classList.toggle("hidden", parentUnlocked);
       document.getElementById("parentAdminPanel").classList.toggle("hidden", !parentUnlocked);
       if (parentUnlocked) {
         populateAdminPanel();
+        switchParentSubTab(currentParentSubTab);
       }
+    }
+
+    function switchParentSubTab(sub) {
+      currentParentSubTab = sub;
+      ["backup", "words", "rewards"].forEach(k => {
+        const panel = document.getElementById(`ptab-${k}`);
+        const btn = document.getElementById(`pnav-${k}`);
+        if (panel) panel.classList.toggle("hidden", k !== sub);
+        if (btn) {
+          btn.className = k === sub
+            ? "mc-btn min-h-[48px] bg-emerald-600 text-white font-black text-xs sm:text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5"
+            : "mc-btn min-h-[48px] bg-slate-800 text-slate-200 font-bold text-xs sm:text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5";
+        }
+      });
+      updateLastBackupBadgeUI();
     }
 
     function unlockParentZone() {
@@ -2790,8 +3143,249 @@
 
     function lockParentZone() {
       parentUnlocked = false;
+      pendingRestoreData = null;
       initParentTab();
     }
+
+    /* ---------------- UTF-8 Safe Base64 存檔引繼碼編解碼器 (PMC1:...) ---------------- */
+    const TRANSFER_PREFIX = "PMC1:";
+
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = "";
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUtf8(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new TextDecoder().decode(bytes);
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function updateLastBackupBadgeUI() {
+      const badge = document.getElementById("lastBackupBadge");
+      if (!badge) return;
+      badge.textContent = state.lastBackupAt ? `上次備份：${state.lastBackupAt}` : "上次備份：尚未備份";
+    }
+
+    function generateAndCopyTransferCode() {
+      const nowStr = new Date().toLocaleString("zh-TW", { hour12: false });
+      state.lastBackupAt = nowStr;
+      saveState();
+      updateLastBackupBadgeUI();
+
+      const payload = {
+        ...state,
+        exportedAt: nowStr
+      };
+      const code = TRANSFER_PREFIX + utf8ToBase64(JSON.stringify(payload));
+
+      const wrap = document.getElementById("generatedCodeWrap");
+      const out = document.getElementById("generatedTransferTextarea");
+      wrap.classList.remove("hidden");
+      out.value = code;
+      copyTextFallback(code);
+      out.select();
+      playSfx("capture");
+    }
+
+    function parseTransferCodeString(rawInput) {
+      const trimmed = (rawInput || "").trim();
+      if (!trimmed) throw new Error("請先貼上 PMC1: 開頭的存檔引繼碼！");
+      if (!trimmed.startsWith(TRANSFER_PREFIX)) {
+        throw new Error("引繼碼格式不正確（缺少 PMC1: 開頭標記），請確認是否完整複製！");
+      }
+      const b64Part = trimmed.slice(TRANSFER_PREFIX.length).replace(/\s+/g, "");
+      const jsonStr = base64ToUtf8(b64Part);
+      const obj = JSON.parse(jsonStr);
+      if (!obj || typeof obj !== "object" || typeof obj.coins !== "number") {
+        throw new Error("引繼碼內容損毀或版本不相容，無法解析！");
+      }
+      return obj;
+    }
+
+    function onTransferCodePasteInput() {
+      const val = document.getElementById("restoreCodeInput").value.trim();
+      if (val.startsWith(TRANSFER_PREFIX) && val.length > 24) {
+        inspectTransferCodeInput(true);
+      }
+    }
+
+    function inspectTransferCodeInput(silentOnIncomplete = false) {
+      const raw = document.getElementById("restoreCodeInput").value.trim();
+      const errEl = document.getElementById("restorePreviewError");
+      const cardEl = document.getElementById("restorePreviewCard");
+
+      try {
+        const parsed = parseTransferCodeString(raw);
+        errEl.classList.add("hidden");
+        showRestorePreviewCard(parsed);
+        playSfx("place");
+      } catch (err) {
+        pendingRestoreData = null;
+        cardEl.classList.add("hidden");
+        if (!silentOnIncomplete) {
+          playSfx("escape");
+          errEl.textContent = `❌ ${err.message}`;
+          errEl.classList.remove("hidden");
+        }
+      }
+    }
+
+    function showRestorePreviewCard(candidateSave) {
+      const normalized = normalizeLoadedState(candidateSave);
+      pendingRestoreData = normalized;
+
+      // 計算候選存檔預覽統計（包含候選存檔內的自訂卡匣）
+      const tempWorlds = [
+        ...DEFAULT_WORLDS.map(w => ({ id: w.id, words: parseRawWords(w.id, w.raw) })),
+        ...(normalized.customWorlds || []).map(cw => ({ id: cw.id, words: parseRawWords(cw.id, cw.raw) }))
+      ];
+      let bronze = 0, silver = 0, gold = 0, blackDiamond = 0;
+      const seen = new Set();
+      tempWorlds.forEach(w => {
+        w.words.forEach(wd => {
+          if (seen.has(wd.key)) return;
+          seen.add(wd.key);
+          const rec = normalized.progress?.[wd.key];
+          const sharedLv = normalized.wordMasteryByEn?.[wd.en.toLowerCase()] || 0;
+          const lv = Math.max(rec?.lv || 0, sharedLv);
+          if (lv === 1) bronze++;
+          else if (lv === 2) silver++;
+          else if (lv === 3) gold++;
+          else if (lv >= 4) blackDiamond++;
+        });
+      });
+
+      const backupTime = candidateSave.exportedAt || normalized.lastBackupAt || "未知時間";
+      document.getElementById("previewTimestamp").textContent = `備份時間：${backupTime}`;
+      document.getElementById("previewCoinsDiamonds").textContent = `🪙 ${normalized.coins} / 💎 ${normalized.diamonds}`;
+      document.getElementById("previewOres").textContent = `🪵${normalized.wood} 🥈${normalized.iron} 🥇${normalized.gold} 💚${normalized.emeralds}`;
+      document.getElementById("previewCards").textContent = `🟫${bronze} ｜ ⬜${silver} ｜ 🟨${gold} ｜ 🟪${blackDiamond}`;
+      document.getElementById("previewGearWorlds").textContent = `裝備 ${normalized.ownedItems.length} 件 ｜ 自訂卡匣 ${normalized.customWorlds.length} 組`;
+
+      document.getElementById("restorePreviewError").classList.add("hidden");
+      document.getElementById("restorePreviewCard").classList.remove("hidden");
+    }
+
+    function cancelRestorePreview() {
+      playSfx("click");
+      pendingRestoreData = null;
+      document.getElementById("restorePreviewCard").classList.add("hidden");
+      document.getElementById("restoreCodeInput").value = "";
+      const fileInput = document.getElementById("jsonRestoreFileInput");
+      if (fileInput) fileInput.value = "";
+    }
+
+    function confirmApplyPendingSave() {
+      if (!pendingRestoreData) return;
+      state = normalizeLoadedState(pendingRestoreData);
+      pendingRestoreData = null;
+      rebuildAllWorlds();
+      saveState();
+      populateAdminPanel();
+      cancelRestorePreview();
+      updateLastBackupBadgeUI();
+      playSfx("chest");
+
+      showModal(`
+        <div class="text-center space-y-3">
+          <div class="text-5xl">🎉</div>
+          <h3 class="text-lg font-black text-emerald-400">存檔還原成功！</h3>
+          <p class="text-xs text-slate-300">所有金幣、礦石、神兵裝備、閃卡圖鑑與神秘寶箱進度皆已完整搬家到位！</p>
+          <button onclick="closeModal(); switchTab('home');" class="mc-btn min-h-[48px] bg-emerald-600 text-white font-black px-6 py-2.5 rounded-xl text-sm">返回首頁開始冒險</button>
+        </div>
+      `);
+    }
+
+    function exportSaveJson() {
+      const nowStr = new Date().toLocaleString("zh-TW", { hour12: false });
+      state.lastBackupAt = nowStr;
+      saveState();
+      updateLastBackupBadgeUI();
+
+      const payload = { ...state, exportedAt: nowStr };
+      const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pixelmon_save_${ymd}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      playSfx("place");
+    }
+
+    function previewImportSaveJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const errEl = document.getElementById("restorePreviewError");
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported || typeof imported !== "object" || typeof imported.coins !== "number") {
+            throw new Error("此 .json 檔案不是有效的《方塊馴龍師》存檔格式！");
+          }
+          showRestorePreviewCard(imported);
+          playSfx("place");
+        } catch (err) {
+          pendingRestoreData = null;
+          document.getElementById("restorePreviewCard").classList.add("hidden");
+          errEl.textContent = `❌ ${err.message}`;
+          errEl.classList.remove("hidden");
+          playSfx("escape");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function promptResetSaveData() {
+      showModal(`
+        <div class="text-center space-y-4">
+          <div class="text-4xl">⚠️</div>
+          <h3 class="text-lg font-black text-rose-400">確定要清空本機所有遊玩進度嗎？</h3>
+          <p class="text-xs text-slate-300">這會將金幣、礦石、裝備與閃卡熟練度歸零（內建的 250 個單字不受影響）。建議先複製一份引繼碼備份！</p>
+          <div class="flex justify-center gap-2">
+            <button onclick="executeResetSaveData()" class="mc-btn min-h-[46px] bg-rose-600 text-white font-black px-5 py-2 rounded-xl text-xs">確定清空重置</button>
+            <button onclick="closeModal()" class="mc-btn min-h-[46px] bg-slate-700 text-white font-bold px-5 py-2 rounded-xl text-xs">取消</button>
+          </div>
+        </div>
+      `);
+    }
+
+    window.executeResetSaveData = function() {
+      const keepPin = state.parentPin;
+      state = getDefaultState();
+      state.parentPin = keepPin;
+      rebuildAllWorlds();
+      saveState();
+      populateAdminPanel();
+      closeModal();
+    };
 
     function populateAdminPanel() {
       const sel = document.getElementById("adminWorldSelect");
@@ -2918,11 +3512,11 @@
       chestsEl.innerHTML = state.chests.map(c => `
         <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs">
           <div>
-            <span class="font-black text-amber-300">[${c.type === 'gold' ? '黃金閃卡' : '總收服'} ≥ ${c.target}]</span>
+            <span class="font-black text-amber-300">[${getChestTypeLabel(c.type)} ≥ ${c.target}]</span>
             <span class="text-white font-bold ml-1">${c.reward}</span>
             ${c.opened ? `<span class="text-emerald-400 ml-1">(已開箱)</span>` : ""}
           </div>
-          <button onclick="deleteParentChest('${c.id}')" class="text-rose-400 hover:underline font-bold">刪除</button>
+          <button onclick="deleteParentChest('${c.id}')" class="text-rose-400 hover:underline font-bold px-2 py-1">刪除</button>
         </div>
       `).join("");
 
@@ -2939,8 +3533,8 @@
               </div>
               ${
                 tk.redeemed
-                  ? `<span class="text-slate-500 font-bold">已核銷</span>`
-                  : `<button onclick="redeemKidTicket('${tk.id}')" class="mc-btn bg-emerald-600 text-white font-black px-3 py-1 rounded-lg">標記為已兌換</button>`
+                  ? `<span class="text-emerald-400 font-bold">✅ 已兌換</span>`
+                  : `<button onclick="redeemKidTicket('${tk.id}')" class="mc-btn min-h-[38px] bg-emerald-600 text-white font-black px-3 py-1 rounded-lg">✅ 蓋章已兌換</button>`
               }
             </div>
           `).join("");
@@ -2988,38 +3582,6 @@
       document.getElementById("newParentPinInput").value = "";
       saveState();
       showModal(`<div class="text-center space-y-3"><div class="text-3xl">🔑</div><div class="font-black text-emerald-400">家長密碼已更新為：${val}</div><button onclick="closeModal()" class="mc-btn bg-emerald-600 text-white px-5 py-2 rounded-xl text-xs font-black">完成</button></div>`);
-    }
-
-    function exportSaveJson() {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `pixelmon_craft_backup_${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }
-
-    function importSaveJson(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = e => {
-        try {
-          const imported = JSON.parse(e.target.result);
-          if (!imported || typeof imported !== "object") throw new Error("Invalid format");
-          state = { ...getDefaultState(), ...imported };
-          rebuildAllWorlds();
-          saveState();
-          populateAdminPanel();
-          showModal(`<div class="text-center space-y-3"><div class="text-4xl">🎉</div><h3 class="text-lg font-black text-emerald-400">學習進度備份還原成功！</h3><button onclick="closeModal()" class="mc-btn bg-emerald-600 text-white font-black px-6 py-2 rounded-xl text-sm">確定</button></div>`);
-        } catch (err) {
-          showModal(`<div class="text-center space-y-3"><h3 class="font-black text-rose-400">備份檔案格式不正確，無法還原</h3><button onclick="closeModal()" class="mc-btn bg-slate-700 text-white px-5 py-2 rounded-xl text-xs">關閉</button></div>`);
-        }
-      };
-      reader.readAsText(file);
     }
 
     /* =========================================================================
