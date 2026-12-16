@@ -56,3 +56,27 @@ python tools/perf-smoke.py /path/to/original/index.html index.html
 ```
 
 Use `--chromium /path/to/chromium` to use an installed Chromium executable.
+
+## Infinite chunk streaming / 無限地圖
+
+The new world has no fixed 1600 × 1600 boundary. Signed 640 × 640 chunks
+are generated from the adventure seed as the player approaches, and retired
+when far away. Terrain, rivers and bridges remain deterministic; trees/rocks
+and letter monsters refresh off-screen. Local quest letters are replenished,
+and chests opened in the current adventure cannot be reopened by leaving and
+returning. The minimap follows the player and displays chunk coordinates.
+Metadata and terrain texture caches are bounded by the viewport; the lite
+mode normally keeps at most 10 320 × 320 terrain canvases. No new runtime
+libraries or persistent save format were introduced.
+
+See [CHUNK-STREAMING.md](CHUNK-STREAMING.md) for implementation, raw test
+results, caveats, and real-iPad acceptance checklist. Prior reports are retained
+as historical baselines. Run the new regression suite with:
+
+```sh
+pip install playwright
+playwright install chromium
+python tools/chunk-streaming-smoke.py index.html --baseline /path/to/dynamic-world/index.html
+```
+
+The baseline is optional. Chromium verification is not Safari/device verification.

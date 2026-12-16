@@ -517,9 +517,6 @@ video {
 .visible {
   visibility: visible;
 }
-.static {
-  position: static;
-}
 .fixed {
   position: fixed;
 }
@@ -4163,6 +4160,7 @@ function switchTab(tabName) {
   if (currentTab === "adventure" && tabName !== "adventure") {
     stopAdventureLoop();
     releaseAdventureSurface();
+    advSession = null;
     document.body.classList.remove("adv-lite-active");
   }
   if (currentTab === "dex" && tabName !== "dex") {
@@ -5100,40 +5098,158 @@ window.confirmExitBattle = function () {
 /* =========================================================================
  * 2B. 開放世界狩獵冒險（PokéSurvivor 風格沉浸式 2D 動作 RPG）
  * ========================================================================= */
-const ADV_WORLD_SIZE = 1600;
-const ADV_OBSTACLE_COUNT = 27;
-const ADV_OBSTACLE_CELL = 128;
-const ADV_OBSTACLE_COLS = Math.ceil(ADV_WORLD_SIZE / ADV_OBSTACLE_CELL);
+// World coordinates are signed and independent of the viewport.
+const ADV_CHUNK_SIZE = 640;
+const ADV_CHUNK_PAD = 320;
 const ADV_MONSTER_TARGET = 20;
 const ADV_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const ADV_CAMP_X = 800,ADV_CAMP_Y = 840;
+const ADV_OPENED_BITS = 524288; // 64 KiB, bounded session-only chest ledger.
 
 function advDistSq(ax, ay, bx, by) {
   const dx = ax - bx,dy = ay - by;
   return dx * dx + dy * dy;
 }
-
-// Match the camera's logical viewport, independent of adaptive canvas resolution.
+function advChunkKey(cx, cy) {return cx + "," + cy;}
+function advChunkCoord(v) {return Math.floor(v / ADV_CHUNK_SIZE);}
+function advMod(n, m) {return (n % m + m) % m;}
+function advHash(seed, x, y, salt) {
+  let h = seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(salt, 1274126177) | 0;
+  h = Math.imul(h ^ h >>> 16, 2246822519);
+  h = Math.imul(h ^ h >>> 13, 3266489917);
+  return (h ^ h >>> 16) >>> 0;
+}
+function advChunkRandom(seed, cx, cy) {
+  let n = advHash(seed, cx, cy, 17);
+  return function () {n = Math.imul(n, 1664525) + 1013904223 >>> 0;return n / 4294967296;};
+}
 function adventureOutsideView(x, y, pad = 80) {
-  const w = advCanvasWidth || 1024,h = advCanvasHeight || 768;
-  const hero = advSession.hero;
-  const left = Math.max(0, Math.min(ADV_WORLD_SIZE - w, hero.x - w / 2));
-  const top = Math.max(0, Math.min(ADV_WORLD_SIZE - h, hero.y - h / 2));
-  return x < left - pad || x > left + w + pad || y < top - pad || y > top + h + pad;
+  const w = advCanvasWidth || 1024,h = advCanvasHeight || 768,hero = advSession.hero;
+  return Math.abs(x - hero.x) > w / 2 + pad || Math.abs(y - hero.y) > h / 2 + pad;
 }
-
-function rebuildAdventureObstacleGrid(map) {
-  const cells = new Array(ADV_OBSTACLE_COLS * ADV_OBSTACLE_COLS);
-  for (const t of map.trees) {
-    const key = Math.floor(t.y / ADV_OBSTACLE_CELL) * ADV_OBSTACLE_COLS + Math.floor(t.x / ADV_OBSTACLE_CELL);
-    if (!cells[key]) cells[key] = [];
-    cells[key].push(t);
+function adventureChunkAt(map, x, y) {
+  return map.chunks.get(advChunkKey(advChunkCoord(x), advChunkCoord(y)));
+}
+// River geometry is keyed by ROW, not by chunk: both sides of a seam agree.
+// Every river chunk has its own bridge; the camp's row is always dry.
+function adventureRiverRow(map, cy) {
+  if (advMod(cy, 3) !== map.riverPhase) return null;
+  return cy * ADV_CHUNK_SIZE + 192 + advHash(map.seed, 0, cy, 23) % 5 * 32;
+}
+function adventureChunkGeometry(map, cx, cy) {
+  const x = cx * ADV_CHUNK_SIZE,y = cy * ADV_CHUNK_SIZE;
+  const riverY = adventureRiverRow(map, cy);
+  const bridgeX = x + (3 + advHash(map.seed, cx, cy, 29) % 4) * 64 + 32;
+  const biomeRoll = advHash(map.seed, cx, cy, 31) % 10;
+  return { key: advChunkKey(cx, cy), cx, cy, x, y, riverY, riverH: 88,
+    bridgeX, biome: biomeRoll < 2 ? "ruin" : biomeRoll < 4 ? "sand" : "grass", trees: [], crates: [], fireflies: [] };
+}
+function adventureWaterBlocked(chunk, x, y) {
+  return chunk.riverY !== null && y > chunk.riverY - 12 && y < chunk.riverY + chunk.riverH + 12 && Math.abs(x - chunk.bridgeX) > 54;
+}
+function adventureOpenedChest(map, cx, cy, slot, mark) {
+  // Bloom ledger: no forgotten opened chests, fixed memory; rare false positives
+  // are preferable to unlimited history or farming an unloaded chest.
+  let found = true;
+  for (let i = 0; i < 4; i++) {
+    const bit = advHash(map.seed, cx, cy, 100 + slot * 4 + i) % ADV_OPENED_BITS;
+    const byte = bit >>> 3,mask = 1 << (bit & 7);
+    if (!(map.openedChests[byte] & mask)) found = false;
+    if (mark) map.openedChests[byte] |= mask;
   }
-  map.obstacleCells = cells;
+  return found;
+}
+function adventureChunkObstaclePoint(chunk, x, y, moving, ignored) {
+  // 72-unit seam corridors also ensure cross-chunk collisions cannot overlap.
+  if (x < chunk.x + 72 || x > chunk.x + ADV_CHUNK_SIZE - 72 || y < chunk.y + 72 || y > chunk.y + ADV_CHUNK_SIZE - 72) return false;
+  if (Math.abs(x - chunk.bridgeX) < 85 || Math.abs(y - (chunk.y + 352)) < 75) return false;
+  if (chunk.riverY !== null && y > chunk.riverY - 70 && y < chunk.riverY + chunk.riverH + 70) return false;
+  if (advDistSq(x, y, ADV_CAMP_X, ADV_CAMP_Y) < 175 * 175) return false;
+  if (chunk.trees.some((t) => t !== ignored && advDistSq(x, y, t.x, t.y) < 10000)) return false;
+  if (chunk.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 4225)) return false;
+  if (moving) {
+    const hero = advSession.hero,pet = advSession.pet;
+    if (!adventureOutsideView(x, y) || advDistSq(x, y, hero.x, hero.y) < 57600 || advDistSq(x, y, pet.x, pet.y) < 10000) return false;
+    if (advSession.monsters.some((m) => advDistSq(x, y, m.x, m.y) < 4225) || advSession.drops.some((d) => advDistSq(x, y, d.x, d.y) < 4225)) return false;
+  }
+  return true;
+}
+function findChunkObstacle(chunk, random, moving, ignored) {
+  for (let i = 0; i < 36; i++) {
+    const x = chunk.x + 72 + random() * (ADV_CHUNK_SIZE - 144),y = chunk.y + 72 + random() * (ADV_CHUNK_SIZE - 144);
+    if (!adventureChunkObstaclePoint(chunk, x, y, moving, ignored)) continue;
+    const rock = random() < 0.32;
+    return { x, y, r: rock ? 19 : 22, variant: Math.floor(random() * 3), kind: rock ? "rock" : "tree" };
+  }
+  return null;
+}
+function buildAdventureChunk(map, cx, cy) {
+  const chunk = adventureChunkGeometry(map, cx, cy),random = advChunkRandom(map.seed, cx, cy);
+  const count = 3 + Math.floor(random() * 3);
+  for (let i = 0; i < count; i++) {
+    const t = findChunkObstacle(chunk, random, false, null);
+    if (t) chunk.trees.push(t);
+  }
+  for (let slot = 0; slot < 2; slot++) {
+    for (let tries = 0; tries < 24; tries++) {
+      const x = chunk.x + 72 + random() * (ADV_CHUNK_SIZE - 144),y = chunk.y + 72 + random() * (ADV_CHUNK_SIZE - 144);
+      if (adventureWaterBlocked(chunk, x, y) || advDistSq(x, y, ADV_CAMP_X, ADV_CAMP_Y) < 14400 || chunk.trees.some((t) => advDistSq(x, y, t.x, t.y) < 3600) || chunk.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 3600)) continue;
+      // Preserve RNG and spacing for future slots even if this chest was opened.
+      chunk.crates.push({ x, y, slot, cx, cy });break;
+    }
+  }
+  chunk.crates = chunk.crates.filter((cr) => !adventureOpenedChest(map, cx, cy, cr.slot, false));
+  for (let i = 0; i < 5; i++) chunk.fireflies.push({ x: chunk.x + random() * ADV_CHUNK_SIZE, y: chunk.y + random() * ADV_CHUNK_SIZE, phase: random() * Math.PI * 2, speed: 12 + random() * 18 });
+  return chunk;
+}
+function rebuildAdventureChunkLists(map) {
+  map.trees = [];map.crates = [];map.fireflies = [];
+  map.chunks.forEach((chunk) => {
+    for (const t of chunk.trees) map.trees.push(t);
+    for (const cr of chunk.crates) map.crates.push(cr);
+    for (const ff of chunk.fireflies) map.fireflies.push(ff);
+  });
+}
+function generateOpenWorldMap() {
+  const seed = Math.floor(Math.random() * 4294967296) >>> 0;
+  return { seed, riverPhase: seed & 1 ? 0 : 2, chunks: new Map(), trees: [], crates: [], fireflies: [], openedChests: new Uint8Array(ADV_OPENED_BITS / 8), left: Infinity, right: Infinity, top: Infinity, bottom: Infinity, generated: 0, evicted: 0 };
+}
+function updateAdventureChunks() {
+  const map = advSession.map,hero = advSession.hero;
+  // Metadata prefetch extends past both the visible view and the spawn radius.
+  const rx = Math.max(1024, (advCanvasWidth || 1024) / 2 + ADV_CHUNK_PAD);
+  const ry = Math.max(1024, (advCanvasHeight || 768) / 2 + ADV_CHUNK_PAD);
+  const l = advChunkCoord(hero.x - rx),r = advChunkCoord(hero.x + rx),t = advChunkCoord(hero.y - ry),b = advChunkCoord(hero.y + ry);
+  if (map.left === l && map.right === r && map.top === t && map.bottom === b) return false;
+  map.left = l;map.right = r;map.top = t;map.bottom = b;
+  map.chunks.forEach((chunk, key) => {
+    if (chunk.cx < l || chunk.cx > r || chunk.cy < t || chunk.cy > b) {
+      map.chunks.delete(key);map.evicted++;
+      releaseAdventureChunkTexture(key);
+    }
+  });
+  for (let cy = t; cy <= b; cy++) for (let cx = l; cx <= r; cx++) {
+    const key = advChunkKey(cx, cy);
+    if (!map.chunks.has(key)) {map.chunks.set(key, buildAdventureChunk(map, cx, cy));map.generated++;}
+  }
+  rebuildAdventureChunkLists(map);
+  // Far-away entities are transient. Quest targets are recreated locally when needed.
+  for (let i = advSession.monsters.length - 1; i >= 0; i--) {
+    const m = advSession.monsters[i];
+    if (!adventureChunkAt(map, m.x, m.y)) advSession.monsters.splice(i, 1);
+  }
+  for (let i = advSession.drops.length - 1; i >= 0; i--) {
+    const d = advSession.drops[i];if (!adventureChunkAt(map, d.x, d.y)) advSession.drops.splice(i, 1);
+  }
+  return true;
+}
+function removeAdventureChest(map, cr) {
+  adventureOpenedChest(map, cr.cx, cr.cy, cr.slot, true);
+  const chunk = map.chunks.get(advChunkKey(cr.cx, cr.cy));
+  if (chunk) {const _i = chunk.crates.indexOf(cr);if (_i !== -1) chunk.crates.splice(_i, 1);}
+  const i = map.crates.indexOf(cr);if (i !== -1) map.crates.splice(i, 1);
 }
 
-function adventureRoadTile(map, c, r) {
-  return c === 12 || r === 13 || r >= map.roadStart && r <= 13 && map.bridgeCols.indexOf(c) !== -1;
-}
 const advKeysDown = new Set();
 let advJoystickPointerId = null;
 let captureRingRafId = null;
@@ -5510,10 +5626,7 @@ function updateAdventureFocusBanner() {
 window.focusAdventureCanvas = focusAdventureCanvas;
 
 function releaseAdventureSurface() {
-  if (advTerrainCache) {
-    advTerrainCache.canvas.width = advTerrainCache.canvas.height = 1;
-    advTerrainCache = null;
-  }
+  releaseAdventureTerrainCache();
   const cv = document.getElementById("adventureCanvas");
   if (cv) cv.width = cv.height = 1;
   advCanvasWidth = advCanvasHeight = 0;
@@ -5542,112 +5655,33 @@ function resizeAdventureCanvas() {
 }
 
 function isWalkablePoint(x, y, map) {
-  const margin = 24;
-  if (x < margin || y < margin || x > ADV_WORLD_SIZE - margin || y > ADV_WORLD_SIZE - margin) return false;
-  if (y > map.riverY - 12 && y < map.riverY + map.riverH + 12) {
-    if (!map.bridges.some((b) => x >= b.x + 8 && x <= b.x + b.w - 8)) return false;
-  }
-  const cells = map.obstacleCells;
-  // A 36px maximum collision radius touches at most four 128px cells.
-  const left = Math.max(0, Math.floor((x - 36) / ADV_OBSTACLE_CELL));
-  const right = Math.min(ADV_OBSTACLE_COLS - 1, Math.floor((x + 36) / ADV_OBSTACLE_CELL));
-  const top = Math.max(0, Math.floor((y - 36) / ADV_OBSTACLE_CELL));
-  const bottom = Math.min(ADV_OBSTACLE_COLS - 1, Math.floor((y + 36) / ADV_OBSTACLE_CELL));
-  for (let row = top; row <= bottom; row++) {
-    for (let col = left; col <= right; col++) {
-      const bucket = cells[row * ADV_OBSTACLE_COLS + col];
-      if (!bucket) continue;
-      for (const t of bucket) {
-        const radius = t.r + 14;
-        if (advDistSq(x, y, t.x, t.y) < radius * radius) return false;
-      }
-    }
+  const chunk = adventureChunkAt(map, x, y);
+  if (!chunk || adventureWaterBlocked(chunk, x, y)) return false;
+  // Obstacles stay 72 units from chunk edges; max collision radius is 36.
+  for (const t of chunk.trees) {
+    const radius = t.r + 14;
+    if (advDistSq(x, y, t.x, t.y) < radius * radius) return false;
   }
   return true;
 }
-
-function validAdventureObstacle(map, x, y, moving = false) {
-  if (x < 95 || y < 95 || x > ADV_WORLD_SIZE - 95 || y > ADV_WORLD_SIZE - 95) return false;
-  // Protect the camp, the cross-road, the river banks and every bridge approach.
-  if (y > map.riverY - 72 && y < map.riverY + map.riverH + 72) return false;
-  if (Math.abs(x - 800) < 82 || Math.abs(y - 840) < 76 || advDistSq(x, y, 800, 840) < 175 * 175) return false;
-  if (y >= map.roadStart * 64 - 44 && y <= 900 && map.bridgeCols.some((c) => Math.abs(x - (c * 64 + 32)) < 80)) return false;
-  if (map.trees.some((t) => advDistSq(x, y, t.x, t.y) < 100 * 100)) return false;
-  if (map.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 65 * 65)) return false;
-  if (moving) {
-    const hero = advSession.hero,pet = advSession.pet;
-    if (!adventureOutsideView(x, y) || advDistSq(x, y, hero.x, hero.y) < 240 * 240 || advDistSq(x, y, pet.x, pet.y) < 100 * 100) return false;
-    if (advSession.monsters.some((m) => advDistSq(x, y, m.x, m.y) < 65 * 65)) return false;
-    if (advSession.drops.some((d) => advDistSq(x, y, d.x, d.y) < 65 * 65)) return false;
-  }
-  return true;
-}
-
-function findAdventureObstacle(map, moving = false) {
-  const attempts = moving ? 24 : 180;
-  for (let i = 0; i < attempts; i++) {
-    const x = 95 + Math.random() * (ADV_WORLD_SIZE - 190);
-    const y = 95 + Math.random() * (ADV_WORLD_SIZE - 190);
-    if (moving && advDistSq(x, y, advSession.hero.x, advSession.hero.y) > 1000 * 1000) continue;
-    if (!validAdventureObstacle(map, x, y, moving)) continue;
-    const rock = Math.random() < 0.32;
-    return { x, y, r: rock ? 19 : 22, variant: Math.floor(Math.random() * 3), kind: rock ? "rock" : "tree" };
-  }
-  return null;
-}
-
-function generateOpenWorldMap() {
-  // Procedural geography is stable within one adventure, so the terrain cache
-  // stays valid and bridges never move beneath the player.
-  const riverY = 512 + Math.floor(Math.random() * 11) * 16;
-  const riverH = 88;
-  const bridgeCols = [3 + Math.floor(Math.random() * 5), 12, 17 + Math.floor(Math.random() * 5)];
-  const bridges = bridgeCols.map((c) => ({ x: c * 64 + 32 - 62, w: 124 }));
-  const mapObj = { riverY, riverH, bridges, bridgeCols, roadStart: Math.max(1, Math.floor(riverY / 64) - 2),
-    ruinCols: 5 + Math.floor(Math.random() * 3), ruinRows: 4 + Math.floor(Math.random() * 3),
-    sandCol: 15 + Math.floor(Math.random() * 5), sandRow: 15 + Math.floor(Math.random() * 5),
-    grassSeed: Math.floor(Math.random() * 2147483647), trees: [], crates: [], decors: [], fireflies: [] };
-  for (let i = 0; i < ADV_OBSTACLE_COUNT; i++) {
-    const obstacle = findAdventureObstacle(mapObj);
-    if (!obstacle) break;
-    mapObj.trees.push(obstacle);
-  }
-  rebuildAdventureObstacleGrid(mapObj);
-  for (let i = 0; i < 16; i++) {
-    for (let tries = 0; tries < 20; tries++) {
-      const x = 100 + Math.random() * (ADV_WORLD_SIZE - 200);
-      const y = 100 + Math.random() * (ADV_WORLD_SIZE - 200);
-      if (advDistSq(x, y, 800, 840) < 120 * 120 || !isWalkablePoint(x, y, mapObj)) continue;
-      if (mapObj.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 48 * 48)) continue;
-      mapObj.crates.push({ x, y });
-      break;
-    }
-  }
-  for (let i = 0; i < 45; i++) {
-    mapObj.fireflies.push({ x: Math.random() * ADV_WORLD_SIZE, y: Math.random() * ADV_WORLD_SIZE,
-      phase: Math.random() * Math.PI * 2, speed: 12 + Math.random() * 18 });
-  }
-  return mapObj;
-}
-
-// Relocate at most one off-screen obstacle per tick. Do not rebuild the terrain.
+// Update at most one off-screen obstacle, within its existing chunk.
 function refreshAdventureObstacle() {
   const map = advSession.map,hero = advSession.hero;
-  let index = -1,farthest = 0;
-  for (let i = 0; i < map.trees.length; i++) {
-    const t = map.trees[i],d = advDistSq(t.x, t.y, hero.x, hero.y);
-    if (d > 300 * 300 && d > farthest && adventureOutsideView(t.x, t.y)) {index = i;farthest = d;}
+  const start = Math.floor(Math.random() * map.trees.length);
+  for (let i = 0; i < Math.min(map.trees.length, 12); i++) {
+    const index = (start + i) % map.trees.length,t = map.trees[index];
+    if (!adventureOutsideView(t.x, t.y) || advDistSq(t.x, t.y, hero.x, hero.y) < 90000 || advDistSq(t.x, t.y, hero.x, hero.y) > 1440000) continue;
+    const chunk = adventureChunkAt(map, t.x, t.y);
+    const next = findChunkObstacle(chunk, Math.random, true, t);
+    if (!next) continue;
+    chunk.trees[chunk.trees.indexOf(t)] = next;map.trees[index] = next;
+    return true;
   }
-  if (index < 0 && map.trees.length >= ADV_OBSTACLE_COUNT) return false;
-  const next = findAdventureObstacle(map, true);
-  if (!next) return false;
-  if (map.trees.length < ADV_OBSTACLE_COUNT) map.trees.push(next);else
-  map.trees[index] = next;
-  rebuildAdventureObstacleGrid(map);
-  return true;
+  return false;
 }
 
 function startOpenWorldAdventure(pool) {
+  releaseAdventureTerrainCache();
   ensureAdvVisualAssets();
   const shuffled = shuffleArray(pool).sort((a, b) => {
     const pa = getWordProgress(a);
@@ -5726,6 +5760,7 @@ function startOpenWorldAdventure(pool) {
   switchTab("adventure");
   document.getElementById("advCaptureOverlay").classList.add("hidden");
   resizeAdventureCanvas();
+  updateAdventureChunks();
   setupCurrentQuestWord(true);
   setTimeout(() => {
     focusAdventureCanvas();
@@ -5810,10 +5845,12 @@ function spawnMonstersForCurrentQuest() {
 }
 
 function adventureSameBank(x, y, hero, map) {
-  // A player on a bridge can approach either bank; otherwise keep the quest
-  // target on the player's bank whenever we have to generate a new one.
-  if (hero.y <= map.riverY - 12) return y <= map.riverY - 12;
-  if (hero.y >= map.riverY + map.riverH + 12) return y >= map.riverY + map.riverH + 12;
+  // A short local quest search can cross at most one river row; prefer the same bank.
+  for (let cy = advChunkCoord(Math.min(y, hero.y)); cy <= advChunkCoord(Math.max(y, hero.y)); cy++) {
+    const ry = adventureRiverRow(map, cy);
+    if (ry === null) continue;
+    if (hero.y <= ry - 12 && y >= ry + 100 || y <= ry - 12 && hero.y >= ry + 100) return false;
+  }
   return true;
 }
 
@@ -5840,8 +5877,9 @@ function findAdventureMonsterPoint(preferX, preferY, offscreen, localQuest) {
       x = hero.x + Math.cos(angle) * radius;
       y = hero.y + Math.sin(angle) * radius;
     } else {
-      x = 70 + Math.random() * (ADV_WORLD_SIZE - 140);
-      y = 70 + Math.random() * (ADV_WORLD_SIZE - 140);
+      const angle = Math.random() * Math.PI * 2,radius = 130 + Math.random() * 810;
+      x = hero.x + Math.cos(angle) * radius;
+      y = hero.y + Math.sin(angle) * radius;
     }
     if (validAdventureMonsterPoint(x, y, offscreen, localQuest)) return { x, y };
   }
@@ -5864,19 +5902,19 @@ function ensureAdventureQuestMonster() {
   if (!wd || !advSession || advSession.inCapture) return false;
   const expected = (wd.en[advSession.letterIdx] || "").toUpperCase();
   if (!/^[A-Z]$/.test(expected)) return false;
-  // An existing target anywhere in this connected map remains valid. Only
-  // add another when no nearby target on the current bank exists and a slot
-  // is available; never remove a visible monster to make room.
-  const hero = advSession.hero,map = advSession.map;
-  const hasTarget = advSession.monsters.some((m) => m.letter === expected);
-  if (advSession.monsters.some((m) => m.letter === expected && adventureSameBank(m.x, m.y, hero, map) && advDistSq(m.x, m.y, hero.x, hero.y) <= 420 * 420)) return false;
-  if (advSession.monsters.length >= ADV_MONSTER_TARGET) {
-    if (hasTarget) return false;
-    // Normally unreachable: a correct hit frees one slot before this call.
-    // If there is no target, allow one reserved quest slot rather than stall.
-    if (advSession.monsters.length > ADV_MONSTER_TARGET) return false;
+  const hero = advSession.hero,map = advSession.map,monsters = advSession.monsters;
+  if (monsters.some((m) => m.letter === expected && advDistSq(m.x, m.y, hero.x, hero.y) <= 420 * 420 && adventureSameBank(m.x, m.y, hero, map))) return false;
+  // Unlike the finite map, a far-away target cannot count as available.
+  if (monsters.length >= ADV_MONSTER_TARGET) {
+    let index = -1,farthest = 0;
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i],d = advDistSq(m.x, m.y, hero.x, hero.y);
+      if (d > farthest && adventureOutsideView(m.x, m.y)) {index = i;farthest = d;}
+    }
+    if (index >= 0) monsters.splice(index, 1);else
+    if (monsters.length > ADV_MONSTER_TARGET) return false;
   }
-  return spawnOneLetterMonster(expected, null, null, false, true) || !hasTarget && spawnOneLetterMonster(expected);
+  return spawnOneLetterMonster(expected, null, null, false, true) || spawnOneLetterMonster(expected);
 }
 
 function maintainWildLetterMonsters() {
@@ -5899,7 +5937,7 @@ function refreshAdventureMonsters() {
   for (let i = 0; i < monsters.length; i++) {
     const m = monsters[i],d = advDistSq(m.x, m.y, hero.x, hero.y);
     // Never despawn the current required letter during periodic refresh.
-    if (m.letter !== expected && d > 300 * 300 && d > farthest && adventureOutsideView(m.x, m.y)) {index = i;farthest = d;}
+    if ((m.letter !== expected || d > 420 * 420) && d > 300 * 300 && d > farthest && adventureOutsideView(m.x, m.y)) {index = i;farthest = d;}
   }
   if (monsters.length >= ADV_MONSTER_TARGET && index < 0) return false;
   // Retire the reserved extra slot before generating another monster.
@@ -6080,7 +6118,7 @@ function triggerAdventureSwordAttack() {
   for (let i = advSession.map.crates.length - 1; i >= 0; i--) {
     const cr = advSession.map.crates[i];
     if (Math.hypot(cr.x - hero.x, cr.y - hero.y) <= effRange + 10) {
-      advSession.map.crates.splice(i, 1);
+      removeAdventureChest(advSession.map, cr);
       advSession.shakeTimer = 0.14;
       spawnBurstParticles(cr.x, cr.y, "#facc15", 16);
       spawnRandomFieldLoot(cr.x, cr.y, true);
@@ -6274,14 +6312,18 @@ function handleHeroFaintedOnMap(wd) {
   saveState();
 
   advSession.hero.hp = Math.max(2, Math.ceil(advSession.hero.maxHp / 2));
-  advSession.hero.x = 800;
-  advSession.hero.y = 840;
+  advSession.hero.x = ADV_CAMP_X;
+  advSession.hero.y = ADV_CAMP_Y;
+  advSession.pet.x = ADV_CAMP_X - 35;advSession.pet.y = ADV_CAMP_Y + 15;
+  updateAdventureChunks();
   advSession.hero.invuln = 1.5;
   advSession.escapedCount++;
   updateAdventureHud();
 
   showAdvToast("💫 勇者體力耗盡！已回到營地恢復一半血量，換下一個任務怪囉！");
+  const faintedSession = advSession;
   setTimeout(() => {
+    if (advSession !== faintedSession) return;
     advSession.qIndex++;
     setupCurrentQuestWord(true);
   }, 900);
@@ -6478,9 +6520,11 @@ window.throwSelectedPokeball = function () {
   document.getElementById("capStatusMsg").textContent = `${timingLabel} ｜ 最終收服機率：${Math.round(finalChance * 100)}%`;
   document.getElementById("capActionRow").innerHTML = `<div class="text-xs font-black text-amber-300 py-3">精靈球封印判定中...</div>`;
 
+  const captureSession = advSession;
   let shakes = 0;
   const maxShakes = isCaptured ? 3 : 2;
   const wobbleTimer = setInterval(() => {
+    if (advSession !== captureSession) {clearInterval(wobbleTimer);return;}
     shakes++;
     playSfx("click");
     iconEl.classList.remove("ball-wobble");
@@ -6882,6 +6926,12 @@ function updateOpenWorldPhysics(dt) {
     hero.walkPhase += dt * 12;
   }
 
+  if (updateAdventureChunks()) {
+    ensureAdventureQuestMonster();
+    // Refill gradually, rather than creating a population spike on a seam.
+    advSession.monsterRefreshTimer = Math.min(advSession.monsterRefreshTimer, 0.15);
+  }
+
   if (hero.invuln > 0) hero.invuln = Math.max(0, hero.invuln - dt);
   if (hero.swingTimer > 0) hero.swingTimer = Math.max(0, hero.swingTimer - dt);
   if (hero.levelUpFxTimer > 0) hero.levelUpFxTimer = Math.max(0, hero.levelUpFxTimer - dt);
@@ -6944,9 +6994,8 @@ function updateOpenWorldPhysics(dt) {
 
   if (map.fireflies && !advLite) {
     for (const ff of map.fireflies) {
+      if (adventureOutsideView(ff.x, ff.y, 100)) continue;
       ff.phase += dt * 2.2;
-      ff.x += Math.cos(ff.phase) * ff.speed * dt;
-      ff.y += Math.sin(ff.phase * 0.8) * ff.speed * dt;
     }
   }
 
@@ -6997,117 +7046,166 @@ function collectFieldLoot(d) {
   advSession.floatTexts.push({ x: advSession.hero.x, y: advSession.hero.y - 26, text: label, color: "#4ade80", life: 0.9 });
 }
 
-// All terrain geometry is static for a session; build it once, then blit the visible source rectangle.
+// Texture cache is independent of metadata. Only visible tiles plus a small
+// LRU margin get canvases; the next edge chunk is prepared one per frame.
+function releaseAdventureChunkTexture(key) {
+  if (!advTerrainCache) return;
+  const entry = advTerrainCache.entries.get(key);
+  if (entry) {entry.canvas.width = entry.canvas.height = 1;advTerrainCache.entries.delete(key);}
+}
+function releaseAdventureTerrainCache() {
+  if (!advTerrainCache) return;
+  advTerrainCache.entries.forEach((entry) => {entry.canvas.width = entry.canvas.height = 1;});
+  if (advTerrainCache.minimap) advTerrainCache.minimap.canvas.width = advTerrainCache.minimap.canvas.height = 1;
+  advTerrainCache = null;
+}
 function getAdventureTerrain(map, assets) {
-  const scale = advLite ? 0.75 : 1;
-  if (advTerrainCache && advTerrainCache.map === map && advTerrainCache.scale === scale) return advTerrainCache;
-  // Release the old large backing store before creating a replacement.
-  if (advTerrainCache) {advTerrainCache.canvas.width = 1;advTerrainCache.canvas.height = 1;}
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.round(ADV_WORLD_SIZE * scale);
-  const ctx = canvas.getContext("2d");
-  ctx.scale(scale, scale);
-  ctx.imageSmoothingEnabled = false;
-  const tile = 64;
-  const startCol = 0,startRow = 0;
-  const endCol = Math.ceil(ADV_WORLD_SIZE / tile) - 1,endRow = endCol;
-
-  for (let r = startRow; r <= endRow; r++) {
-    for (let c = startCol; c <= endCol; c++) {
-      const tx = c * tile;
-      const ty = r * tile;
-      const isCrossRoad = adventureRoadTile(map, c, r);
-      let img;
-      if (isCrossRoad) {
-        img = assets.pathTile;
-      } else if (c >= map.sandCol && r >= map.sandRow) {
-        img = assets.sandTile;
-      } else if (c < map.ruinCols && r < map.ruinRows) {
-        img = assets.ruinTile;
-      } else {
-        const hash = Math.imul(r + 1, 73856093) ^ Math.imul(c + 1, 19349663) ^ map.grassSeed;
-        img = assets.grassTiles[(hash ^ hash >>> 13) & 3];
-      }
-      ctx.drawImage(img, tx, ty, tile, tile);
-    }
+  const scale = advLite ? 0.5 : 1;
+  if (!advTerrainCache || advTerrainCache.map !== map || advTerrainCache.scale !== scale) {
+    releaseAdventureTerrainCache();
+    advTerrainCache = { map, scale, entries: new Map(), frame: 0, builds: 0, evictions: 0, peak: 0 };
   }
-
-  ctx.save();
-  ctx.strokeStyle = "rgba(250, 204, 21, 0.28)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(800, 840, 56, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.strokeStyle = "#1e1b4b";
-  ctx.lineWidth = 18;
-  ctx.strokeRect(9, 9, ADV_WORLD_SIZE - 18, ADV_WORLD_SIZE - 18);
-  ctx.strokeStyle = "#818cf8";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(18, 18, ADV_WORLD_SIZE - 36, ADV_WORLD_SIZE - 36);
-
-  ctx.fillStyle = "#92400e";
-  ctx.fillRect(16, map.riverY - 5, ADV_WORLD_SIZE - 32, map.riverH + 10);
-  const waterGrad = ctx.createLinearGradient(0, map.riverY, 0, map.riverY + map.riverH);
-  waterGrad.addColorStop(0, "#0369a1");
-  waterGrad.addColorStop(0.5, "#0284c7");
-  waterGrad.addColorStop(1, "#0369a1");
-  ctx.fillStyle = waterGrad;
-  ctx.fillRect(16, map.riverY, ADV_WORLD_SIZE - 32, map.riverH);
-
-  ctx.fillStyle = "rgba(224, 242, 254, 0.65)";
-  ctx.fillRect(16, map.riverY, ADV_WORLD_SIZE - 32, 3);
-  ctx.fillRect(16, map.riverY + map.riverH - 3, ADV_WORLD_SIZE - 32, 3);
-  if (advLite) {
-    ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
-    for (let rx = 24; rx < ADV_WORLD_SIZE - 80; rx += 80) {
-      ctx.fillRect(rx, map.riverY + 22, 28, 4);
-      ctx.fillRect(rx + 32, map.riverY + 58, 22, 4);
-    }
-  }
-  for (const b of map.bridges) {
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.fillRect(b.x + 6, map.riverY, b.w, map.riverH + 6);
-    ctx.fillStyle = "#5c2d0c";
-    ctx.fillRect(b.x, map.riverY - 10, b.w, map.riverH + 20);
-    for (let py = map.riverY - 6; py < map.riverY + map.riverH + 8; py += 13) {
-      ctx.fillStyle = "#b45309";
-      ctx.fillRect(b.x + 8, py, b.w - 16, 10);
-      ctx.fillStyle = "#d97706";
-      ctx.fillRect(b.x + 8, py, b.w - 16, 3);
-    }
-    ctx.fillStyle = "#451a03";
-    for (let py = map.riverY - 8; py <= map.riverY + map.riverH + 4; py += 28) {
-      ctx.fillRect(b.x + 1, py, 7, 10);
-      ctx.fillRect(b.x + b.w - 8, py, 7, 10);
-    }
-  }
-
-  advTerrainCache = { map, canvas, scale };
   return advTerrainCache;
 }
-
-function drawAdventureWaves(ctx, map, now, left, right) {
-  // The cached bridge covers the river. Clip the animated water to the gaps.
-  ctx.save();
-  ctx.beginPath();
-  let x = 16;
-  for (const b of map.bridges) {
-    if (b.x > x) ctx.rect(x, map.riverY, b.x - x, map.riverH);
-    x = b.x + b.w + 6;
+function getAdventureChunkTexture(cache, chunk, assets) {
+  let entry = cache.entries.get(chunk.key);
+  if (entry) {entry.used = cache.frame;return entry;}
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = Math.round(ADV_CHUNK_SIZE * cache.scale);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(cache.scale, cache.scale);ctx.imageSmoothingEnabled = false;
+  const bridgeX = chunk.bridgeX - chunk.x,riverY = chunk.riverY === null ? null : chunk.riverY - chunk.y;
+  for (let r = 0; r < ADV_CHUNK_SIZE / 64; r++) for (let c = 0; c < ADV_CHUNK_SIZE / 64; c++) {
+    const tx = c * 64,ty = r * 64;
+    const hash = advHash(cache.map.seed, chunk.cx * 10 + c, chunk.cy * 10 + r, 47);
+    let img = assets.grassTiles[hash & 3];
+    if (r === 5 || Math.abs(tx + 32 - bridgeX) < 32) img = assets.pathTile;else
+    if (chunk.biome === "sand" && hash % 5 !== 0) img = assets.sandTile;else
+    if (chunk.biome === "ruin" && hash % 5 !== 0) img = assets.ruinTile;
+    ctx.drawImage(img, tx, ty, 64, 64);
   }
-  if (x < ADV_WORLD_SIZE - 16) ctx.rect(x, map.riverY, ADV_WORLD_SIZE - 16 - x, map.riverH);
-  ctx.clip();
-  const shift = now * 0.03 % 80;
-  ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
-  for (let rx = 24; rx < ADV_WORLD_SIZE - 80; rx += 80) {
-    const wx = rx + shift * 0.5;
-    if (wx + 54 < left || wx > right) continue;
-    ctx.fillRect(wx, map.riverY + 22, 28, 4);
-    ctx.fillRect(wx + 32, map.riverY + 58, 22, 4);
+  if (chunk.cx === advChunkCoord(ADV_CAMP_X) && chunk.cy === advChunkCoord(ADV_CAMP_Y)) {
+    ctx.strokeStyle = "rgba(250,204,21,0.45)";ctx.lineWidth = 3;ctx.beginPath();ctx.arc(ADV_CAMP_X - chunk.x, ADV_CAMP_Y - chunk.y, 56, 0, Math.PI * 2);ctx.stroke();
   }
+  if (riverY !== null) {
+    ctx.fillStyle = "#92400e";ctx.fillRect(0, riverY - 5, ADV_CHUNK_SIZE, chunk.riverH + 10);
+    ctx.fillStyle = "#0284c7";ctx.fillRect(0, riverY, ADV_CHUNK_SIZE, chunk.riverH);
+    ctx.fillStyle = "rgba(224,242,254,0.65)";
+    ctx.fillRect(0, riverY, ADV_CHUNK_SIZE, 3);ctx.fillRect(0, riverY + chunk.riverH - 3, ADV_CHUNK_SIZE, 3);
+    ctx.fillStyle = "rgba(125,211,252,0.55)";
+    if (cache.scale < 1) for (let x = 16; x < ADV_CHUNK_SIZE - 32; x += 80) {ctx.fillRect(x, riverY + 22, 28, 4);ctx.fillRect(x + 24, riverY + 58, 22, 4);}
+    const bx = bridgeX - 62;
+    ctx.fillStyle = "#5c2d0c";ctx.fillRect(bx, riverY - 10, 124, chunk.riverH + 20);
+    for (let py = riverY - 6; py < riverY + chunk.riverH + 8; py += 13) {
+      ctx.fillStyle = "#b45309";ctx.fillRect(bx + 8, py, 108, 10);
+      ctx.fillStyle = "#d97706";ctx.fillRect(bx + 8, py, 108, 3);
+    }
+    ctx.fillStyle = "#451a03";
+    for (let py = riverY - 8; py <= riverY + chunk.riverH + 4; py += 28) {ctx.fillRect(bx + 1, py, 7, 10);ctx.fillRect(bx + 116, py, 7, 10);}
+  }
+  entry = { canvas, used: cache.frame };
+  cache.entries.set(chunk.key, entry);cache.builds++;cache.peak = Math.max(cache.peak, cache.entries.size);
+  return entry;
+}
+function drawAdventureChunkTerrain(ctx, map, assets, left, top, w, h) {
+  const cache = getAdventureTerrain(map, assets);cache.frame++;
+  const l = advChunkCoord(left),r = advChunkCoord(left + w - 0.001),t = advChunkCoord(top),b = advChunkCoord(top + h - 0.001);
+  const visibleCount = (r - l + 1) * (b - t + 1);
+  const cap = Math.max(advLite ? 10 : 12, visibleCount + 2);
+  // Evict the oldest non-visible texture before allocating any new one.
+  function makeRoom() {
+    while (cache.entries.size >= cap) {
+      let key = null,oldest = Infinity;
+      cache.entries.forEach((entry, k) => {
+        const ch = map.chunks.get(k);
+        if (ch && ch.cx >= l && ch.cx <= r && ch.cy >= t && ch.cy <= b) return;
+        if (entry.used < oldest) {oldest = entry.used;key = k;}
+      });
+      if (key === null) return false;
+      releaseAdventureChunkTexture(key);cache.evictions++;
+    }
+    return true;
+  }
+  for (let cy = t; cy <= b; cy++) for (let cx = l; cx <= r; cx++) {
+    const ch = map.chunks.get(advChunkKey(cx, cy));
+    if (!ch) continue;
+    if (!cache.entries.has(ch.key)) makeRoom();
+    const entry = getAdventureChunkTexture(cache, ch, assets);
+    ctx.drawImage(entry.canvas, ch.x, ch.y, ADV_CHUNK_SIZE, ADV_CHUNK_SIZE);
+    if (!advLite && ch.riverY !== null && ch.riverY < top + h && ch.riverY + ch.riverH > top) {
+      const shift = performance.now() * 0.03 % 80;
+      ctx.fillStyle = "rgba(125,211,252,0.55)";
+      for (let rx = ch.x + 8 + shift; rx < ch.x + ADV_CHUNK_SIZE - 54; rx += 80) {
+        if (rx + 54 < left || rx > left + w || rx < ch.bridgeX + 62 && rx + 54 > ch.bridgeX - 62) continue;
+        ctx.fillRect(rx, ch.riverY + 22, 28, 4);ctx.fillRect(rx + 24, ch.riverY + 58, 22, 4);
+      }
+    }
+  }
+  // Resize/quality transitions may temporarily change the budget.
+  while (cache.entries.size > cap) {if (!makeRoom()) break;}
+  // One speculative build per render. Favor the movement direction and
+  // keep the nearest textures instead of rebuilding the same ring repeatedly.
+  const hero = advSession.hero,ahead = hero.isMoving ? 180 : 0;
+  const px = hero.x + Math.cos(hero.facingAngle) * ahead,py = hero.y + Math.sin(hero.facingAngle) * ahead;
+  // In a stable view do not rescan the warm ring 30/60 times per second.
+  // A change in camera bounds or movement of 48 units schedules a new pass.
+  const warmBounds = l + "," + r + "," + t + "," + b;
+  if (cache.entries.size >= cap && cache.warmBounds === warmBounds && advDistSq(px, py, cache.warmX, cache.warmY) < 2304) return;
+  cache.warmBounds = warmBounds;cache.warmX = px;cache.warmY = py;
+  let next = null,nearest = Infinity;
+  for (let cy = t - 1; cy <= b + 1; cy++) for (let cx = l - 1; cx <= r + 1; cx++) {
+    const ch = map.chunks.get(advChunkKey(cx, cy));
+    if (!ch || cache.entries.has(ch.key)) continue;
+    const d = advDistSq(ch.x + 320, ch.y + 320, px, py);
+    if (d < nearest) {nearest = d;next = ch;}
+  }
+  if (next && cache.entries.size >= cap) {
+    let victim = null,far = nearest + 6400;
+    cache.entries.forEach((entry, key) => {
+      const ch = map.chunks.get(key);
+      if (!ch || ch.cx >= l && ch.cx <= r && ch.cy >= t && ch.cy <= b) return;
+      const d = advDistSq(ch.x + 320, ch.y + 320, px, py);
+      if (d > far) {far = d;victim = key;}
+    });
+    if (victim !== null) {releaseAdventureChunkTexture(victim);cache.evictions++;}
+  }
+  if (next && cache.entries.size < cap) getAdventureChunkTexture(cache, next, assets);
+}
+function drawAdventureLocalMinimap(ctx, map, hero, W) {
+  const mw = 92,mh = 92,mx = W - mw - 12,my = 48,span = 1600,scale = mw / span;
+  const left = hero.x - span / 2,top = hero.y - span / 2;
+  ctx.save();ctx.fillStyle = "rgba(11,17,32,0.9)";ctx.beginPath();ctx.roundRect(mx, my, mw, mh, 10);ctx.fill();ctx.clip();
+  const l = advChunkCoord(left),r = advChunkCoord(left + span),t = advChunkCoord(top),b = advChunkCoord(top + span);
+  const cache = advTerrainCache;
+  let mini = cache.minimap;
+  // 40 raster pixels per chunk, at most 4x4 on this local radar.
+  const key = l + "," + r + "," + t + "," + b;
+  if (!mini || mini.key !== key) {
+    const canvas = mini ? mini.canvas : document.createElement("canvas");
+    canvas.width = (r - l + 1) * 40;canvas.height = (b - t + 1) * 40;
+    const mc = canvas.getContext("2d"),unit = 40 / ADV_CHUNK_SIZE;
+    for (let cy = t; cy <= b; cy++) for (let cx = l; cx <= r; cx++) {
+      const ch = map.chunks.get(advChunkKey(cx, cy));if (!ch) continue;
+      const x = (cx - l) * 40,y = (cy - t) * 40;
+      mc.fillStyle = ch.biome === "sand" ? "#80663b" : ch.biome === "ruin" ? "#475569" : "#28583e";mc.fillRect(x, y, 40, 40);
+      mc.strokeStyle = "rgba(226,232,240,0.18)";mc.lineWidth = 0.5;mc.strokeRect(x, y, 40, 40);
+      if (ch.riverY !== null) {mc.fillStyle = "#0284c7";mc.fillRect(x, y + (ch.riverY - ch.y) * unit, 40, ch.riverH * unit);mc.fillStyle = "#d97706";mc.fillRect(x + (ch.bridgeX - ch.x - 62) * unit, y + (ch.riverY - ch.y) * unit, 124 * unit, ch.riverH * unit);}
+    }
+    mini = cache.minimap = { key, canvas };
+  }
+  ctx.drawImage(mini.canvas, mx + (l * ADV_CHUNK_SIZE - left) * scale, my + (t * ADV_CHUNK_SIZE - top) * scale, (r - l + 1) * ADV_CHUNK_SIZE * scale, (b - t + 1) * ADV_CHUNK_SIZE * scale);
+  ctx.fillStyle = "#facc15";
+  for (const cr of map.crates) if (Math.abs(cr.x - hero.x) < 800 && Math.abs(cr.y - hero.y) < 800) ctx.fillRect(mx + (cr.x - left) * scale - 1, my + (cr.y - top) * scale - 1, 3, 3);
+  const wd = getCurrentQuestWordObj(),expected = (wd && wd.en[advSession.letterIdx] || "").toUpperCase();
+  for (const m of advSession.monsters) {
+    if (Math.abs(m.x - hero.x) >= 800 || Math.abs(m.y - hero.y) >= 800) continue;
+    const gold = advSession.radarTimer > 0 && m.letter === expected,size = gold ? 4 : 2.5;
+    ctx.fillStyle = gold ? "#fde047" : "#fb7185";ctx.fillRect(mx + (m.x - left) * scale - size / 2, my + (m.y - top) * scale - size / 2, size, size);
+  }
+  ctx.fillStyle = "#4ade80";ctx.beginPath();ctx.arc(mx + mw / 2, my + mh / 2, 3.8, 0, Math.PI * 2);ctx.fill();ctx.strokeStyle = "#fff";ctx.lineWidth = 1;ctx.stroke();
   ctx.restore();
+  ctx.save();ctx.strokeStyle = "rgba(148,163,184,0.65)";ctx.lineWidth = 1.5;ctx.beginPath();ctx.roundRect(mx, my, mw, mh, 10);ctx.stroke();
+  ctx.fillStyle = "#0f172a";ctx.fillRect(mx, my + mh + 3, mw, 15);ctx.fillStyle = "#e2e8f0";ctx.textAlign = "center";ctx.font = "10px monospace";ctx.fillText(advChunkCoord(hero.x) + ", " + advChunkCoord(hero.y), mx + mw / 2, my + mh + 14);ctx.restore();
 }
 
 function renderOpenWorldCanvas() {
@@ -7127,8 +7225,8 @@ function renderOpenWorldCanvas() {
   const stats = getHeroAdventureStats();
   const effRange = stats.attackRange + (advSession.rangeBonus || 0);
 
-  let camX = Math.max(0, Math.min(ADV_WORLD_SIZE - W, hero.x - W / 2));
-  let camY = Math.max(0, Math.min(ADV_WORLD_SIZE - H, hero.y - H / 2));
+  let camX = hero.x - W / 2;
+  let camY = hero.y - H / 2;
   if (advSession.shakeTimer > 0) {
     const mag = advSession.shakeTimer * 26;
     camX += (Math.random() - 0.5) * mag;
@@ -7141,17 +7239,9 @@ function renderOpenWorldCanvas() {
   ctx.save();
   ctx.translate(-camX, -camY);
 
-  const terrain = getAdventureTerrain(map, assets);
-  const left = Math.max(0, camX),top = Math.max(0, camY);
-  const right = Math.min(ADV_WORLD_SIZE, camX + W),bottom = Math.min(ADV_WORLD_SIZE, camY + H);
-  if (right > left && bottom > top) {
-    const scale = terrain.scale;
-    ctx.drawImage(terrain.canvas, left * scale, top * scale, (right - left) * scale, (bottom - top) * scale,
-    left, top, right - left, bottom - top);
-  }
-  if (!advLite && camY < map.riverY + map.riverH && camY + H > map.riverY) {
-    drawAdventureWaves(ctx, map, nowMs, camX, camX + W);
-  }
+  updateAdventureChunks();
+  drawAdventureChunkTerrain(ctx, map, assets, camX, camY, W, H);
+
   const viewLeft = camX - 64,viewRight = camX + W + 64;
   const viewTop = camY - 64,viewBottom = camY + H + 64;
   const crateShadow = getAdventureShadow(assets, 16, 6, 0.38);
@@ -7386,7 +7476,7 @@ function renderOpenWorldCanvas() {
       const glow = 0.35 + 0.45 * Math.sin(ff.phase * 2);
       ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(ff.x, ff.y, 2.5, 0, Math.PI * 2);
+      ctx.arc(ff.x + Math.cos(ff.phase) * 9, ff.y + Math.sin(ff.phase * 0.8) * 9, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -7420,49 +7510,10 @@ function renderOpenWorldCanvas() {
     ctx.fillRect(0, 0, W, H);
   }
 
-  const mw = 86,mh = 86;
-  const mx = W - mw - 12,my = 48;
-  ctx.save();
-  ctx.fillStyle = "rgba(11, 17, 32, 0.84)";
-  ctx.beginPath();
-  ctx.roundRect(mx, my, mw, mh, 12);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(194, 155, 97, 0.45)";
-  ctx.fillRect(mx + 800 / ADV_WORLD_SIZE * mw - 1.5, my + 3, 3, mh - 6);
-  ctx.fillRect(mx + 3, my + 840 / ADV_WORLD_SIZE * mh - 1.5, mw - 6, 3);
-  ctx.fillStyle = "#0284c7";
-  ctx.fillRect(mx + 3, my + map.riverY / ADV_WORLD_SIZE * mh, mw - 6, map.riverH / ADV_WORLD_SIZE * mh);
-  ctx.fillStyle = "#b45309";
-  for (const b of map.bridges) ctx.fillRect(mx + b.x / ADV_WORLD_SIZE * mw, my + map.riverY / ADV_WORLD_SIZE * mh, b.w / ADV_WORLD_SIZE * mw, map.riverH / ADV_WORLD_SIZE * mh);
-
-  for (const cr of map.crates) {
-    ctx.fillStyle = "#facc15";
-    ctx.fillRect(mx + cr.x / ADV_WORLD_SIZE * mw - 1.5, my + cr.y / ADV_WORLD_SIZE * mh - 1.5, 3, 3);
-  }
-  const wd = getCurrentQuestWordObj();
-  const targetCh = ((wd === null || wd === void 0 ? void 0 : wd.en[advSession.letterIdx]) || "").toUpperCase();
-  for (const m of advSession.monsters) {
-    const showGold = advSession.radarTimer > 0 && m.letter === targetCh;
-    ctx.fillStyle = showGold ? "#fde047" : "#fb7185";
-    const sz = showGold ? 4.5 : 2.5;
-    ctx.fillRect(mx + m.x / ADV_WORLD_SIZE * mw - sz / 2, my + m.y / ADV_WORLD_SIZE * mh - sz / 2, sz, sz);
-  }
-  ctx.fillStyle = "#4ade80";
-  ctx.beginPath();
-  ctx.arc(mx + hero.x / ADV_WORLD_SIZE * mw, my + hero.y / ADV_WORLD_SIZE * mh, 3.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
+  drawAdventureLocalMinimap(ctx, map, hero, W);
 }
 
 /* =========================================================================
- * 3. 怪獸閃卡圖鑑
  * ========================================================================= */
 window.setDexFilter = function (f) {
   playSfx("click");

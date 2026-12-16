@@ -1,0 +1,154 @@
+{
+  "browser": "144.0.7559.96",
+  "viewport": [
+    1024,
+    768
+  ],
+  "emulated_ua": "Mozilla/5.0 (iPad; CPU OS 12_5_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1",
+  "baseline": {
+    "scene": {
+      "monsters": 20,
+      "obstacles": 27,
+      "canvas": [
+        744,
+        437
+      ]
+    },
+    "bench": {
+      "canvas_calls": 154,
+      "render_ms_samples": [
+        0.36833333333488555,
+        0.5199999999992239,
+        0.3516666666682189,
+        0.38333333333333336,
+        0.23499999999767168
+      ],
+      "drawImage": 62,
+      "canvas": [
+        744,
+        437
+      ],
+      "median_render_ms": 0.36833333333488555
+    },
+    "page_errors": []
+  },
+  "infinite": {
+    "scene": {
+      "monsters": 20,
+      "obstacles": 57,
+      "canvas": [
+        744,
+        437
+      ]
+    },
+    "bench": {
+      "canvas_calls": 121,
+      "render_ms_samples": [
+        0.275,
+        0.24833333333566163,
+        0.1549999999968956,
+        0.15833333333333333,
+        0.1450000000031044
+      ],
+      "drawImage": 44,
+      "canvas": [
+        744,
+        437
+      ],
+      "median_render_ms": 0.15833333333333333
+    },
+    "page_errors": []
+  },
+  "maps": {
+    "seeds": 50,
+    "chunks": 2450,
+    "distinct_layouts": 2450,
+    "biomes": [
+      "grass",
+      "sand",
+      "ruin"
+    ],
+    "rocks": 3169,
+    "bridge_points": 46375,
+    "river_seams": 875,
+    "collision_points": 24500
+  },
+  "simulation": {
+    "simulated_seconds": 180,
+    "westmost_x": -20619.99999999969,
+    "end_x_after_walk": 799.9999999999993,
+    "stream_sweep_locations": 300,
+    "total_generated": 5140,
+    "total_evicted": 5124,
+    "max_chunks": 20,
+    "max_textures": 10,
+    "max_monsters": 20,
+    "max_obstacles": 86,
+    "max_crates": 40,
+    "monster_collision_checks": 1741,
+    "local_quest_checks": 482,
+    "obstacles_refreshed": 45,
+    "monsters_refreshed": 156,
+    "chest_revisit_no_respawn": true,
+    "ledger_bytes": 65536,
+    "capture_refresh_paused": true,
+    "texture_builds": 1737
+  },
+  "extra": {
+    "bridge_crossed_y": -1187.9999999999964,
+    "water_blocked": true,
+    "stationary_texture_reuse": true,
+    "quality_releases_old_textures": true,
+    "max_high_textures": 7,
+    "remote_faint_returns_camp": true
+  },
+  "hits": {
+    "correct": true,
+    "wrong": true,
+    "walkable": true
+  },
+  "regression": {
+    "movement_x": 958.5714666666672,
+    "touch": true,
+    "status": "29 FPS · 75%",
+    "capture": {
+      "count": 1,
+      "ring": 0.5847359999999991,
+      "frozen": true
+    },
+    "outcome": {
+      "done": true,
+      "ringRaf": null,
+      "count": 1
+    },
+    "resume": {
+      "q": 1,
+      "renderCount": 14,
+      "inCapture": false
+    },
+    "high": {
+      "lite": false,
+      "scale": 1,
+      "width": 992,
+      "logical": 992
+    },
+    "dex": {
+      "pages": [
+        48,
+        48,
+        48,
+        48,
+        48,
+        3
+      ],
+      "total": 243,
+      "cache": 128,
+      "terrainReleased": true,
+      "worldReleased": true
+    }
+  },
+  "long_word": {
+    "letters_completed": 52,
+    "max_monsters": 19
+  }
+}
