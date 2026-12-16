@@ -2325,6 +2325,23 @@ video {
       -webkit-backdrop-filter: blur(8px);
     }
 
+    /* Keep text and game HUD at native CSS resolution, even when the world canvas is scaled. */
+    #adventureCanvas {
+      image-rendering: -webkit-optimize-contrast;
+      image-rendering: pixelated;
+    }
+    .adv-lite .ps-hud-glass, .adv-lite #advJoystickBase, .adv-lite #advCaptureOverlay,
+    body.adv-lite-active > header, body.adv-lite-active #customModalBackdrop {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    .adv-lite .ps-hud-glass { background: rgba(15, 23, 42, 0.94); }
+    .adv-lite #advLetterSlots .animate-pulse, .adv-lite #advRarityBadge { animation: none; }
+    #advPerfButton, #advPerfStatus { font-size: 11px; }
+    #advPerfButton { padding: 4px 8px; border-radius: 8px; }
+    #dexPager, #dexPagerBottom { display: flex; align-items: center; justify-content: center; margin: 12px 0; }
+    #dexPager button, #dexPagerBottom button { padding: 8px 14px; margin: 0 8px; }
+
     /* 開放世界全螢幕劇院模式 (支援 iPad Safari 與電腦全螢幕) */
     #adventureViewport.adv-theater-mode {
       position: fixed !important;
@@ -2753,6 +2770,10 @@ video {
               ❤️❤️❤️❤️❤️
             </div>
           </div>
+          <div class="flex items-center gap-1">
+            <button id="advPerfButton" class="mc-btn bg-slate-900/90 text-slate-200 font-black" onclick="event.stopPropagation(); toggleAdventurePerformance();" title="切換流暢模式 / 高畫質模式">流暢模式</button>
+            <span id="advPerfStatus" class="text-slate-200 font-bold" aria-live="off"></span>
+          </div>
           <!-- 升級獲得的 Survivor 強化徽章列 -->
           <div id="advBuffBadges" class="flex flex-wrap gap-1 text-[10px] font-black"></div>
         </div>
@@ -2907,7 +2928,17 @@ video {
         <button onclick="setDexFilter('unseen')" data-dexf="unseen" class="dexf-btn mc-btn px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-black">🌑 未解鎖</button>
       </div>
 
+      <div id="dexPager" class="text-xs font-bold text-slate-200">
+        <button id="dexPrevPage" class="mc-btn bg-slate-800 rounded-xl" onclick="changeDexPage(-1)">上一頁</button>
+        <span id="dexPageInfo"></span>
+        <button id="dexNextPage" class="mc-btn bg-slate-800 rounded-xl" onclick="changeDexPage(1)">下一頁</button>
+      </div>
       <div id="dexCardGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"></div>
+      <div id="dexPagerBottom" class="text-xs font-bold text-slate-200">
+        <button id="dexPrevPageBottom" class="mc-btn bg-slate-800 rounded-xl" onclick="changeDexPage(-1, true)">上一頁</button>
+        <span id="dexPageInfoBottom"></span>
+        <button id="dexNextPageBottom" class="mc-btn bg-slate-800 rounded-xl" onclick="changeDexPage(1, true)">下一頁</button>
+      </div>
     </section>
 
     <!-- ==================== 4. 合成與裝備工坊 ==================== -->
@@ -3729,17 +3760,23 @@ function closeModal() {
 /* =========================================================================
  * 裝備能力計算與 24x24 像素描邊光影渲染引擎
  * ========================================================================= */
+let adventureStatsCache = null;
+let adventureStatsKey = "";
 function getHeroAdventureStats() {
+  const key = state.equipped.weapon + "|" + state.equipped.armor + "|" + state.equipped.pet;
+  if (adventureStatsCache && adventureStatsKey === key) return adventureStatsCache;
+  adventureStatsKey = key;
   const w = SHOP_ITEMS.weapons.find((x) => x.id === state.equipped.weapon) || SHOP_ITEMS.weapons[0];
   const a = SHOP_ITEMS.armors.find((x) => x.id === state.equipped.armor) || SHOP_ITEMS.armors[0];
   const p = SHOP_ITEMS.pets.find((x) => x.id === state.equipped.pet) || SHOP_ITEMS.pets[0];
-  return {
+  adventureStatsCache = {
     maxHp: 5 + (w.hpBonus || 0) + (a.hpBonus || 0),
     attackRange: w.attackRange || 64,
     slashColor: w.slashColor || "#fde047",
     magnetRadius: a.magnetRadius || 48,
     petObj: p
   };
+  return adventureStatsCache;
 }
 
 function getEquipmentBonusMultiplier() {var _SHOP_ITEMS$weapons$f, _SHOP_ITEMS$armors$fi, _SHOP_ITEMS$pets$find;
@@ -3765,6 +3802,13 @@ function buildOutlinedPixelSprite(mat, palette, outlineColor = "#080c16", silhou
   off.width = N;
   off.height = N;
   const octx = off.getContext("2d");
+  const light = {}, dark = {};
+  if (!silhouette) {
+    for (const key in palette) {
+      light[key] = shadeHexColor(palette[key], 24);
+      dark[key] = shadeHexColor(palette[key], -24);
+    }
+  }
 
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -3792,9 +3836,9 @@ function buildOutlinedPixelSprite(mat, palette, outlineColor = "#080c16", silhou
       if (v === 4 || v === 6 || v === 8) {
         octx.fillStyle = base;
       } else if (y === 0 || mat[y - 1][x] === 0 || x > 0 && mat[y][x - 1] === 0 && y < N * 0.6) {
-        octx.fillStyle = shadeHexColor(base, 24);
+        octx.fillStyle = light[v] || shadeHexColor(base, 24);
       } else if (y === N - 1 || mat[y + 1][x] === 0) {
-        octx.fillStyle = shadeHexColor(base, -24);
+        octx.fillStyle = dark[v] || shadeHexColor(base, -24);
       } else {
         octx.fillStyle = base;
       }
@@ -3903,7 +3947,12 @@ const monsterSpriteCache = new Map();
 
 function getMonsterSpriteCanvas(en, silhouette = false) {
   const cacheKey = `${en.toLowerCase()}__${silhouette ? 1 : 0}`;
-  if (monsterSpriteCache.has(cacheKey)) return monsterSpriteCache.get(cacheKey);
+  if (monsterSpriteCache.has(cacheKey)) {
+    const cached = monsterSpriteCache.get(cacheKey);
+    monsterSpriteCache.delete(cacheKey);
+    monsterSpriteCache.set(cacheKey, cached);
+    return cached;
+  }
 
   const N = 24;
   const mat = Array.from({ length: N }, () => Array(N).fill(0));
@@ -4000,6 +4049,13 @@ function getMonsterSpriteCanvas(en, silhouette = false) {
   };
 
   const sprite = buildOutlinedPixelSprite(mat, palette, "#070b14", silhouette);
+  // Old iOS has a limited canvas backing-store budget.
+  if (monsterSpriteCache.size >= 128) {
+    const oldest = monsterSpriteCache.keys().next().value;
+    const evicted = monsterSpriteCache.get(oldest);
+    if (evicted) evicted.width = evicted.height = 1;
+    monsterSpriteCache.delete(oldest);
+  }
   monsterSpriteCache.set(cacheKey, sprite);
   return sprite;
 }
@@ -4100,6 +4156,13 @@ function switchTab(tabName) {
   playSfx("click");
   if (currentTab === "adventure" && tabName !== "adventure") {
     stopAdventureLoop();
+    releaseAdventureSurface();
+    document.body.classList.remove("adv-lite-active");
+  }
+  if (currentTab === "dex" && tabName !== "dex") {
+    // Release per-card canvases immediately instead of retaining a hidden gallery.
+    releaseDexCanvases();
+    document.getElementById("dexCardGrid").innerHTML = "";
   }
   currentTab = tabName;
   ["home", "battle", "adventure", "dex", "workshop", "rewards", "parent"].forEach((t) => {
@@ -4128,15 +4191,20 @@ function switchTab(tabName) {
   }
 }
 
+let uniqueWordsCache = null;
+let uniqueWordsSource = null;
 function getAllUniqueWords() {
+  if (uniqueWordsCache && uniqueWordsSource === state.worlds) return uniqueWordsCache;
   const map = new Map();
   for (const w of state.worlds) {
     for (const item of w.words) {
       const key = item.en.toLowerCase();
-      if (!map.has(key)) map.set(key, _objectSpread(_objectSpread({}, item), {}, { worldName: w.name }));
+      if (!map.has(key)) map.set(key, Object.assign({}, item, { worldName: w.name }));
     }
   }
-  return Array.from(map.values());
+  uniqueWordsSource = state.worlds;
+  uniqueWordsCache = Array.from(map.values());
+  return uniqueWordsCache;
 }
 
 function getWordProgress(wordObj) {
@@ -5046,6 +5114,115 @@ function showAdvToast(msg, duration = 2300) {
  * PokéSurvivor / 不可思議迷宮級離屏地圖磚塊、立體樹冠與野生精靈快取引擎
  * ========================================================================= */
 let advVisualAssets = null;
+let advCanvasWidth = 0, advCanvasHeight = 0;
+let advCanvasContext = null;
+let advTerrainCache = null;
+let advVignette = null;
+let advLabelAtlas = null;
+const advLabelReady = new Array(52).fill(false);
+const advIsMobile = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) ||
+  (/Mac/i.test(navigator.platform || "") && (navigator.maxTouchPoints || 0) > 1);
+let advLite = advIsMobile;
+try {
+  const savedPerfMode = localStorage.getItem("pixelmon_adv_perf_mode");
+  if (savedPerfMode === "lite" || savedPerfMode === "high") advLite = savedPerfMode === "lite";
+} catch (e) {}
+let advScale = advLite ? 0.75 : 1;
+let advNextFrame = 0, advPerfStart = 0, advPerfFrames = 0, advSlowWindows = 0;
+let advFrozen = false;
+let advResizePending = false;
+let advKeyboardKnobX = NaN, advKeyboardKnobY = NaN;
+
+function resetAdventureFrameTiming() {
+  advLastTime = performance.now();
+  advNextFrame = 0;
+  advPerfStart = 0;
+  advPerfFrames = 0;
+  advSlowWindows = 0;
+}
+
+function syncAdventurePerformanceUI() {
+  const vp = document.getElementById("adventureViewport");
+  if (vp) vp.classList.toggle("adv-lite", advLite);
+  document.body.classList.toggle("adv-lite-active", currentTab === "adventure" && advLite);
+  const button = document.getElementById("advPerfButton");
+  if (button) button.textContent = advLite ? "流暢模式" : "高畫質";
+  const status = document.getElementById("advPerfStatus");
+  if (status) status.textContent = "";
+}
+
+window.toggleAdventurePerformance = function () {
+  advLite = !advLite;
+  advScale = advLite ? 0.75 : 1;
+  try { localStorage.setItem("pixelmon_adv_perf_mode", advLite ? "lite" : "high"); } catch (e) {}
+  syncAdventurePerformanceUI();
+  resizeAdventureCanvas();
+  resetAdventureFrameTiming();
+  advFrozen = false;
+};
+
+function recordAdventureFrame(now) {
+  if (!advPerfStart) { advPerfStart = now; advPerfFrames = 0; return; }
+  advPerfFrames++;
+  const elapsed = now - advPerfStart;
+  if (elapsed < 2000) return;
+  const fps = advPerfFrames * 1000 / elapsed;
+  const status = document.getElementById("advPerfStatus");
+  if (status) status.textContent = Math.round(fps) + " FPS · " + Math.round(advScale * 100) + "%";
+  advPerfFrames = 0;
+  advPerfStart = now;
+  // Downshift only after sustained underperformance. Avoid oscillation/resize churn.
+  advSlowWindows = advLite && fps < 26 ? advSlowWindows + 1 : 0;
+  if (advSlowWindows >= 2 && advScale > 0.5) {
+    advScale = advScale > 0.6 ? 0.6 : 0.5;
+    advSlowWindows = 0;
+    advResizePending = true;
+    if (status) status.textContent = Math.round(fps) + " FPS · " + Math.round(advScale * 100) + "%";
+  }
+}
+
+function drawAdventureLabel(ctx, m, locked, y) {
+  // Exactly 26 ASCII letters and 2 lock states. Keep all cached labels in one surface.
+  const letter = m.letter.charCodeAt(0) - 65;
+  const index = (letter >= 0 && letter < 26 ? letter : 0) * 2 + (locked ? 1 : 0);
+  const sx = index % 13 * 48, sy = Math.floor(index / 13) * 24;
+  if (!advLabelAtlas) {
+    advLabelAtlas = document.createElement("canvas");
+    advLabelAtlas.width = 13 * 48; advLabelAtlas.height = 4 * 24;
+  }
+  if (!advLabelReady[index]) {
+    const g = advLabelAtlas.getContext("2d");
+    g.fillStyle = locked ? "#facc15" : "rgba(11, 17, 32, 0.9)";
+    g.beginPath(); g.roundRect(sx + 2, sy + 2, 44, 20, 7); g.fill();
+    g.strokeStyle = locked ? "#ffffff" : m.color;
+    g.lineWidth = locked ? 2.2 : 1.6; g.stroke();
+    // Larger system monospace letters remain legible at 50-75% rendering scale.
+    g.font = "900 15px monospace";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = locked ? "#090d16" : "#f8fafc";
+    g.fillText(m.letter + " " + m.lowerLetter, sx + 24, sy + 12.5);
+    advLabelReady[index] = true;
+  }
+  ctx.drawImage(advLabelAtlas, sx, sy, 48, 24, m.x - 24, y, 48, 24);
+}
+
+function getAdventureShadow(assets, rx, ry, alpha) {
+  const key = rx + "|" + ry + "|" + alpha;
+  if (!assets.shadows) assets.shadows = {};
+  if (!assets.shadows[key]) {
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(rx * 2 + 4); c.height = Math.ceil(ry * 2 + 4);
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(0,0,0," + alpha + ")";
+    g.beginPath(); g.ellipse(c.width / 2, c.height / 2, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    assets.shadows[key] = c;
+  }
+  return assets.shadows[key];
+}
+
+function drawAdventureShadow(ctx, image, x, y) {
+  ctx.drawImage(image, x - image.width / 2, y - image.height / 2);
+}
 
 function renderPokeballHtmlBadge(ballId, sizePx = 28) {
   const styles = {
@@ -5166,12 +5343,16 @@ function ensureAdvVisualAssets() {
   const chestSprite = buildOutlinedPixelSprite(chestMat, { 1: "#b45309", 2: "#facc15", 6: "#ffffff" }, "#090d16", false);
 
   const wildColors = ["#f97316", "#38bdf8", "#4ade80", "#eab308", "#c084fc", "#fb7185", "#2dd4bf"];
-  const wildSprites = {};
+  const wildAtlas = document.createElement("canvas");
+  wildAtlas.width = 12 * 20; wildAtlas.height = wildColors.length * 20;
+  const wildCtx = wildAtlas.getContext("2d");
+  wildCtx.imageSmoothingEnabled = false;
+  const wildRows = {};
 
-  wildColors.forEach((col) => {
-    wildSprites[col] = [];
+  wildColors.forEach((col, row) => {
+    wildRows[col] = row;
     for (let sp = 0; sp < 6; sp++) {
-      const frames = [0, 1].map((fr) => {
+      [0, 1].forEach((fr) => {
         const N = 20;
         const mat = Array.from({ length: N }, () => Array(N).fill(0));
         const setS = (x, y, val) => {if (x >= 0 && x < 10 && y >= 0 && y < N) {mat[y][x] = val;mat[y][19 - x] = val;}};
@@ -5203,7 +5384,7 @@ function ensureAdvVisualAssets() {
         }
         setS(7, 9 + dy, 4);setS(7, 10 + dy, 4);setS(6, 9 + dy, 6);
 
-        return buildOutlinedPixelSprite(mat, {
+        const sprite = buildOutlinedPixelSprite(mat, {
           1: col,
           2: shadeHexColor(col, -22),
           3: shadeHexColor(col, 38),
@@ -5211,12 +5392,14 @@ function ensureAdvVisualAssets() {
           5: "#fef08a",
           6: "#ffffff"
         }, "#070b14", false);
+        wildCtx.drawImage(sprite, (sp * 2 + fr) * 20, row * 20);
+        // Explicitly release temporary backing stores on older WebKit.
+        sprite.width = sprite.height = 1;
       });
-      wildSprites[col].push(frames);
     }
   });
 
-  advVisualAssets = { grassTiles, pathTile, ruinTile, sandTile, treeSprites, chestSprite, wildSprites };
+  advVisualAssets = { grassTiles, pathTile, ruinTile, sandTile, treeSprites, chestSprite, wildAtlas, wildRows };
   return advVisualAssets;
 }
 
@@ -5250,7 +5433,9 @@ document.addEventListener("fullscreenchange", () => {
 
 function clearAdventureMovementKeys() {
   advKeysDown.clear();
-  if (advSession) advSession.joyVec = { x: 0, y: 0 };
+  advJoystickPointerId = null;
+  advKeyboardKnobX = advKeyboardKnobY = NaN;
+  if (advSession) { advSession.joyVec.x = 0; advSession.joyVec.y = 0; }
   const knob = document.getElementById("advJoystickKnob");
   if (knob) knob.style.transform = "translate(0px, 0px)";
 }
@@ -5274,6 +5459,17 @@ function updateAdventureFocusBanner() {
 
 window.focusAdventureCanvas = focusAdventureCanvas;
 
+function releaseAdventureSurface() {
+  if (advTerrainCache) {
+    advTerrainCache.canvas.width = advTerrainCache.canvas.height = 1;
+    advTerrainCache = null;
+  }
+  const cv = document.getElementById("adventureCanvas");
+  if (cv) cv.width = cv.height = 1;
+  advCanvasWidth = advCanvasHeight = 0;
+  advVignette = null;
+}
+
 function resizeAdventureCanvas() {
   const vp = document.getElementById("adventureViewport");
   const cv = document.getElementById("adventureCanvas");
@@ -5281,10 +5477,18 @@ function resizeAdventureCanvas() {
   const rect = vp.getBoundingClientRect();
   const w = Math.max(320, Math.floor(rect.width));
   const h = Math.max(320, Math.floor(rect.height));
-  if (cv.width !== w || cv.height !== h) {
-    cv.width = w;
-    cv.height = h;
+  if (advCanvasWidth !== w || advCanvasHeight !== h) advVignette = null;
+  advCanvasWidth = w;
+  advCanvasHeight = h;
+  const bw = Math.max(1, Math.round(w * advScale));
+  const bh = Math.max(1, Math.round(h * advScale));
+  if (cv.width !== bw || cv.height !== bh) {
+    cv.width = bw;
+    cv.height = bh;
+    advVignette = null;
+    advFrozen = false;
   }
+  if (!advCanvasContext) advCanvasContext = cv.getContext("2d");
 }
 
 function isWalkablePoint(x, y, map) {
@@ -5297,7 +5501,8 @@ function isWalkablePoint(x, y, map) {
     if (!onBridge) return false;
   }
   for (const t of map.trees) {
-    if (Math.hypot(x - t.x, y - t.y) < t.r + 14) return false;
+    const dx = x - t.x, dy = y - t.y, radius = t.r + 14;
+    if (dx * dx + dy * dy < radius * radius) return false;
   }
   return true;
 }
@@ -5432,7 +5637,9 @@ function startOpenWorldAdventure(pool) {
   }, 30);
 
   stopAdventureLoop();
-  advLastTime = performance.now();
+  syncAdventurePerformanceUI();
+  resetAdventureFrameTiming();
+  advFrozen = false;
   advRafId = requestAnimationFrame(adventureGameLoop);
 }
 
@@ -5675,8 +5882,9 @@ function findTargetMonsterInAttackCone() {
   for (const m of advSession.monsters) {
     const dx = m.x - hero.x;
     const dy = m.y - hero.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > effRange) continue;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > effRange * effRange) continue;
+    const dist = Math.sqrt(distSq);
 
     const angToM = Math.atan2(dy, dx);
     let diff = Math.abs(angToM - hero.facingAngle);
@@ -5871,6 +6079,9 @@ function gainSurvivorRunExp(amount) {
 
 function spawnBurstParticles(x, y, color, count = 14) {
   if (!advSession) return;
+  if (advLite) count = Math.max(1, Math.ceil(count * 0.5));
+  // Purely decorative particles must never grow without bound.
+  count = Math.min(count, Math.max(0, (advLite ? 96 : 240) - advSession.particles.length));
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
     const spd = 40 + Math.random() * 110;
@@ -5971,7 +6182,10 @@ function startCaptureRingLoop() {
   if (captureRingRafId) cancelAnimationFrame(captureRingRafId);
   let last = performance.now();
   const step = (now) => {
-    if (!advSession || !advSession.inCapture) return;
+    if (!advSession || !advSession.inCapture || advSession.throwingBall || advSession.captureDone) {
+      captureRingRafId = null;
+      return;
+    }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
@@ -6280,9 +6494,10 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
   const knob = document.getElementById("advJoystickKnob");
   const atkBtn = document.getElementById("btnAdvAttack");
 
+  let joystickRect = null;
   const updateKnob = (clientX, clientY) => {
     if (!zone || !knob || !advSession) return;
-    const rect = zone.getBoundingClientRect();
+    const rect = joystickRect || (joystickRect = zone.getBoundingClientRect());
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const maxR = 42;
@@ -6294,13 +6509,15 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       dy = dy / dist * maxR;
     }
     knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    advSession.joyVec = { x: dx / maxR, y: dy / maxR };
+    advSession.joyVec.x = dx / maxR; advSession.joyVec.y = dy / maxR;
   };
 
   const resetKnob = () => {
     advJoystickPointerId = null;
+    joystickRect = null;
     if (knob) knob.style.transform = "translate(0px, 0px)";
-    if (advSession) advSession.joyVec = { x: 0, y: 0 };
+    if (advSession) { advSession.joyVec.x = 0; advSession.joyVec.y = 0; }
+    advKeyboardKnobX = advKeyboardKnobY = NaN;
   };
 
   if (zone) {
@@ -6310,6 +6527,7 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       e.stopPropagation();
       focusAdventureCanvas();
       advJoystickPointerId = e.pointerId;
+      joystickRect = zone.getBoundingClientRect();
       try {if (zone.setPointerCapture) zone.setPointerCapture(e.pointerId);} catch (err) {}
       updateKnob(e.clientX, e.clientY);
     });
@@ -6324,6 +6542,9 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
     zone.addEventListener("pointercancel", (e) => {
       if (e.pointerId === advJoystickPointerId) resetKnob();
     });
+    zone.addEventListener("lostpointercapture", (e) => {
+      if (e.pointerId === advJoystickPointerId) resetKnob();
+    });
   }
 
   if (atkBtn) {
@@ -6335,7 +6556,9 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
     });
   }
 
+  window.addEventListener("resize", () => { joystickRect = null; });
   window.addEventListener("blur", () => {
+    resetKnob();
     clearAdventureMovementKeys();
     updateAdventureFocusBanner();
   });
@@ -6416,14 +6639,38 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
 
 function adventureGameLoop(now) {
   if (!advSession || currentTab !== "adventure") return;
-  const dt = Math.min(0.05, Math.max(0.001, (now - advLastTime) / 1000));
-  advLastTime = now;
-
-  if (!advSession.inCapture) {
-    updateOpenWorldPhysics(dt);
+  if (advResizePending) { resizeAdventureCanvas(); advResizePending = false; }
+  // Capture overlay covers the whole scene: freeze the world instead of repainting it.
+  if (advSession.inCapture || document.hidden) {
+    if (!document.hidden && !advFrozen) { renderOpenWorldCanvas(); advFrozen = true; }
+    advLastTime = now;
+    advNextFrame = 0;
+    advPerfStart = 0;
+    advPerfFrames = 0;
+    advSlowWindows = 0;
+    advRafId = requestAnimationFrame(adventureGameLoop);
+    return;
   }
+  if (advFrozen) { resetAdventureFrameTiming(); advFrozen = false; }
+  const interval = 1000 / (advLite ? 30 : 60);
+  if (advNextFrame && now + 1 < advNextFrame) {
+    advRafId = requestAnimationFrame(adventureGameLoop);
+    return;
+  }
+  // Keep the cadence phase, but never run a burst of renders to catch up.
+  if (!advNextFrame || now - advNextFrame >= interval) advNextFrame = now + interval;
+  else advNextFrame += interval;
+  let remaining = Math.min(0.1, Math.max(0, (now - advLastTime) / 1000));
+  advLastTime = now;
+  // Small bounded physics steps keep collision and movement stable at 30 FPS.
+  while (remaining > 0.0001 && advSession && !advSession.inCapture) {
+    const dt = Math.min(remaining, 1 / 30);
+    updateOpenWorldPhysics(dt);
+    remaining -= dt;
+  }
+  if (!advSession || currentTab !== "adventure") return;
   renderOpenWorldCanvas();
-
+  recordAdventureFrame(now);
   advRafId = requestAnimationFrame(adventureGameLoop);
 }
 
@@ -6443,7 +6690,10 @@ function updateOpenWorldPhysics(dt) {
   if (knob && advJoystickPointerId === null) {
     const clampedX = Math.max(-1, Math.min(1, ix));
     const clampedY = Math.max(-1, Math.min(1, iy));
-    knob.style.transform = `translate(${(clampedX * 36).toFixed(1)}px, ${(clampedY * 36).toFixed(1)}px)`;
+    if (clampedX !== advKeyboardKnobX || clampedY !== advKeyboardKnobY) {
+      advKeyboardKnobX = clampedX; advKeyboardKnobY = clampedY;
+      knob.style.transform = `translate(${(clampedX * 36).toFixed(1)}px, ${(clampedY * 36).toFixed(1)}px)`;
+    }
   }
 
   const mag = Math.hypot(ix, iy);
@@ -6507,19 +6757,21 @@ function updateOpenWorldPhysics(dt) {
       advSession.drops.splice(i, 1);
       continue;
     }
-    const distHero = Math.hypot(d.x - hero.x, d.y - hero.y);
-    const distPet = Math.hypot(d.x - advSession.pet.x, d.y - advSession.pet.y);
-    if (Math.min(distHero, distPet) < effMagnet) {
+    const hx = d.x - hero.x, hy = d.y - hero.y;
+    const px = d.x - advSession.pet.x, py = d.y - advSession.pet.y;
+    const heroDistSq = hx * hx + hy * hy;
+    const petDistSq = px * px + py * py;
+    if (Math.min(heroDistSq, petDistSq) < effMagnet * effMagnet) {
       d.x += (hero.x - d.x) * Math.min(1, dt * 12);
       d.y += (hero.y - d.y) * Math.min(1, dt * 12);
     }
-    if (distHero < 26) {
+    if (heroDistSq < 26 * 26) {
       collectFieldLoot(d);
       advSession.drops.splice(i, 1);
     }
   }
 
-  if (map.fireflies) {
+  if (map.fireflies && !advLite) {
     for (const ff of map.fireflies) {
       ff.phase += dt * 2.2;
       ff.x += Math.cos(ff.phase) * ff.speed * dt;
@@ -6574,39 +6826,20 @@ function collectFieldLoot(d) {
   advSession.floatTexts.push({ x: advSession.hero.x, y: advSession.hero.y - 26, text: label, color: "#4ade80", life: 0.9 });
 }
 
-function renderOpenWorldCanvas() {
-  const cv = document.getElementById("adventureCanvas");
-  if (!cv) return;
-  if (cv.width === 0 || cv.height === 0) resizeAdventureCanvas();
-  const ctx = cv.getContext("2d");
-  const W = cv.width;
-  const H = cv.height;
-  const nowMs = performance.now();
-
-  const assets = ensureAdvVisualAssets();
-  const hero = advSession.hero;
-  const map = advSession.map;
-  const stats = getHeroAdventureStats();
-  const effRange = stats.attackRange + (advSession.rangeBonus || 0);
-
-  let camX = Math.max(0, Math.min(ADV_WORLD_SIZE - W, hero.x - W / 2));
-  let camY = Math.max(0, Math.min(ADV_WORLD_SIZE - H, hero.y - H / 2));
-  if (advSession.shakeTimer > 0) {
-    const mag = advSession.shakeTimer * 26;
-    camX += (Math.random() - 0.5) * mag;
-    camY += (Math.random() - 0.5) * mag;
-  }
-
-  ctx.clearRect(0, 0, W, H);
+// All terrain geometry is static for a session; build it once, then blit the visible source rectangle.
+function getAdventureTerrain(map, assets) {
+  const scale = advLite ? 0.75 : 1;
+  if (advTerrainCache && advTerrainCache.map === map && advTerrainCache.scale === scale) return advTerrainCache;
+  // Release the old large backing store before creating a replacement.
+  if (advTerrainCache) { advTerrainCache.canvas.width = 1; advTerrainCache.canvas.height = 1; }
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = Math.round(ADV_WORLD_SIZE * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
   ctx.imageSmoothingEnabled = false;
-  ctx.save();
-  ctx.translate(-Math.round(camX), -Math.round(camY));
-
   const tile = 64;
-  const startCol = Math.max(0, Math.floor(camX / tile));
-  const endCol = Math.min(Math.ceil(ADV_WORLD_SIZE / tile), Math.ceil((camX + W) / tile));
-  const startRow = Math.max(0, Math.floor(camY / tile));
-  const endRow = Math.min(Math.ceil(ADV_WORLD_SIZE / tile), Math.ceil((camY + H) / tile));
+  const startCol = 0, startRow = 0;
+  const endCol = Math.ceil(ADV_WORLD_SIZE / tile) - 1, endRow = endCol;
 
   for (let r = startRow; r <= endRow; r++) {
     for (let c = startCol; c <= endCol; c++) {
@@ -6651,17 +6884,16 @@ function renderOpenWorldCanvas() {
   ctx.fillStyle = waterGrad;
   ctx.fillRect(16, map.riverY, ADV_WORLD_SIZE - 32, map.riverH);
 
-  const waveShift = nowMs * 0.03 % 80;
   ctx.fillStyle = "rgba(224, 242, 254, 0.65)";
   ctx.fillRect(16, map.riverY, ADV_WORLD_SIZE - 32, 3);
   ctx.fillRect(16, map.riverY + map.riverH - 3, ADV_WORLD_SIZE - 32, 3);
-  ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
-  for (let rx = 24; rx < ADV_WORLD_SIZE - 80; rx += 80) {
-    const wx = rx + waveShift * 0.5;
-    ctx.fillRect(wx, map.riverY + 22, 28, 4);
-    ctx.fillRect(wx + 32, map.riverY + 58, 22, 4);
+  if (advLite) {
+    ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
+    for (let rx = 24; rx < ADV_WORLD_SIZE - 80; rx += 80) {
+      ctx.fillRect(rx, map.riverY + 22, 28, 4);
+      ctx.fillRect(rx + 32, map.riverY + 58, 22, 4);
+    }
   }
-
   for (const b of map.bridges) {
     ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.fillRect(b.x + 6, map.riverY, b.w, map.riverH + 6);
@@ -6680,20 +6912,91 @@ function renderOpenWorldCanvas() {
     }
   }
 
+  advTerrainCache = { map, canvas, scale };
+  return advTerrainCache;
+}
+
+function drawAdventureWaves(ctx, map, now, left, right) {
+  // The cached bridge covers the river. Clip the animated water to the gaps.
+  ctx.save();
+  ctx.beginPath();
+  let x = 16;
+  for (const b of map.bridges) {
+    if (b.x > x) ctx.rect(x, map.riverY, b.x - x, map.riverH);
+    x = b.x + b.w + 6;
+  }
+  if (x < ADV_WORLD_SIZE - 16) ctx.rect(x, map.riverY, ADV_WORLD_SIZE - 16 - x, map.riverH);
+  ctx.clip();
+  const shift = now * 0.03 % 80;
+  ctx.fillStyle = "rgba(125, 211, 252, 0.55)";
+  for (let rx = 24; rx < ADV_WORLD_SIZE - 80; rx += 80) {
+    const wx = rx + shift * 0.5;
+    if (wx + 54 < left || wx > right) continue;
+    ctx.fillRect(wx, map.riverY + 22, 28, 4);
+    ctx.fillRect(wx + 32, map.riverY + 58, 22, 4);
+  }
+  ctx.restore();
+}
+
+function renderOpenWorldCanvas() {
+  const cv = document.getElementById("adventureCanvas");
+  if (!cv) return;
+  if (!advCanvasWidth || !advCanvasHeight) resizeAdventureCanvas();
+  const ctx = advCanvasContext || (advCanvasContext = cv.getContext("2d"));
+  if (!ctx) return;
+  const W = advCanvasWidth;
+  const H = advCanvasHeight;
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  const nowMs = performance.now();
+
+  const assets = ensureAdvVisualAssets();
+  const hero = advSession.hero;
+  const map = advSession.map;
+  const stats = getHeroAdventureStats();
+  const effRange = stats.attackRange + (advSession.rangeBonus || 0);
+
+  let camX = Math.max(0, Math.min(ADV_WORLD_SIZE - W, hero.x - W / 2));
+  let camY = Math.max(0, Math.min(ADV_WORLD_SIZE - H, hero.y - H / 2));
+  if (advSession.shakeTimer > 0) {
+    const mag = advSession.shakeTimer * 26;
+    camX += (Math.random() - 0.5) * mag;
+    camY += (Math.random() - 0.5) * mag;
+  }
+
+  camX = Math.round(camX); camY = Math.round(camY);
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = false;
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  const terrain = getAdventureTerrain(map, assets);
+  const left = Math.max(0, camX), top = Math.max(0, camY);
+  const right = Math.min(ADV_WORLD_SIZE, camX + W), bottom = Math.min(ADV_WORLD_SIZE, camY + H);
+  if (right > left && bottom > top) {
+    const scale = terrain.scale;
+    ctx.drawImage(terrain.canvas, left * scale, top * scale, (right - left) * scale, (bottom - top) * scale,
+      left, top, right - left, bottom - top);
+  }
+  if (!advLite && camY < map.riverY + map.riverH && camY + H > map.riverY) {
+    drawAdventureWaves(ctx, map, nowMs, camX, camX + W);
+  }
+  const viewLeft = camX - 64, viewRight = camX + W + 64;
+  const viewTop = camY - 64, viewBottom = camY + H + 64;
+  const crateShadow = getAdventureShadow(assets, 16, 6, 0.38);
+  const dropShadow = getAdventureShadow(assets, 8, 3.5, 0.32);
+  const monsterShadow = getAdventureShadow(assets, 15, 5.5, 0.36);
+  const treeShadow = getAdventureShadow(assets, 22, 8, 0.32);
+
   for (const cr of map.crates) {
-    ctx.fillStyle = "rgba(0,0,0,0.38)";
-    ctx.beginPath();
-    ctx.ellipse(cr.x, cr.y + 15, 16, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (cr.x < viewLeft || cr.x > viewRight || cr.y < viewTop || cr.y > viewBottom) continue;
+    drawAdventureShadow(ctx, crateShadow, cr.x, cr.y + 15);
     ctx.drawImage(assets.chestSprite, cr.x - 18, cr.y - 18, 36, 36);
   }
 
   for (const d of advSession.drops) {
+    if (d.x < viewLeft || d.x > viewRight || d.y < viewTop || d.y > viewBottom) continue;
     const floatY = Math.sin(nowMs / 200 + d.x) * 3;
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
-    ctx.beginPath();
-    ctx.ellipse(d.x, d.y + 10, 8, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawAdventureShadow(ctx, dropShadow, d.x, d.y + 10);
 
     if (d.type === "exp_gem") {
       ctx.save();
@@ -6758,13 +7061,11 @@ function renderOpenWorldCanvas() {
 
   const animFrame = Math.floor(nowMs / 240) % 2;
   for (const m of advSession.monsters) {
+    if (m.x < viewLeft || m.x > viewRight || m.y < viewTop || m.y > viewBottom) continue;
     const isLocked = lockedMonster && lockedMonster.id === m.id;
     const bobY = Math.sin(m.bobOffset) * 3.5;
 
-    ctx.fillStyle = "rgba(0,0,0,0.36)";
-    ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 17, 15, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawAdventureShadow(ctx, monsterShadow, m.x, m.y + 17);
 
     if (isLocked) {
       ctx.save();
@@ -6779,37 +7080,22 @@ function renderOpenWorldCanvas() {
       ctx.restore();
     }
 
-    const colorGroup = assets.wildSprites[m.color] || Object.values(assets.wildSprites)[0];
-    const spFrames = colorGroup[(m.species || 0) % colorGroup.length];
-    const spriteImg = spFrames[animFrame];
+    const spriteX = ((m.species || 0) % 6 * 2 + animFrame) * 20;
+    const spriteY = (assets.wildRows[m.color] || 0) * 20;
 
     ctx.save();
-    if (m.hurtTimer > 0) ctx.filter = "brightness(2.2) saturate(1.5)";
+    if (m.hurtTimer > 0 && !advLite) ctx.filter = "brightness(2.2) saturate(1.5)";
+    if (m.hurtTimer > 0 && advLite) ctx.globalAlpha = 0.65;
     if (m.vx < -2) {
       ctx.translate(m.x + 21, m.y - 22 + bobY);
       ctx.scale(-1, 1);
-      ctx.drawImage(spriteImg, 0, 0, 42, 42);
+      ctx.drawImage(assets.wildAtlas, spriteX, spriteY, 20, 20, 0, 0, 42, 42);
     } else {
-      ctx.drawImage(spriteImg, m.x - 21, m.y - 22 + bobY, 42, 42);
+      ctx.drawImage(assets.wildAtlas, spriteX, spriteY, 20, 20, m.x - 21, m.y - 22 + bobY, 42, 42);
     }
     ctx.restore();
 
-    const pillW = 44,pillH = 20;
-    const px = m.x - pillW / 2;
-    const py = m.y - 42 + bobY;
-    ctx.fillStyle = isLocked ? "#facc15" : "rgba(11, 17, 32, 0.9)";
-    ctx.beginPath();
-    ctx.roundRect(px, py, pillW, pillH, 7);
-    ctx.fill();
-    ctx.strokeStyle = isLocked ? "#ffffff" : m.color;
-    ctx.lineWidth = isLocked ? 2.2 : 1.6;
-    ctx.stroke();
-
-    ctx.fillStyle = isLocked ? "#090d16" : "#f8fafc";
-    ctx.font = "900 13px 'Noto Sans TC', monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`${m.letter} ${m.lowerLetter}`, m.x, py + pillH / 2 + 0.5);
+    drawAdventureLabel(ctx, m, !!isLocked, m.y - 44 + bobY);
   }
 
   if (advSession.radarTimer > 0) {
@@ -6832,7 +7118,7 @@ function renderOpenWorldCanvas() {
       ctx.rotate(ang);
       ctx.fillStyle = "#fde047";
       ctx.shadowColor = "#f59e0b";
-      ctx.shadowBlur = 10;
+      if (!advLite) ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.moveTo(14, 0);
       ctx.lineTo(-8, -9);
@@ -6882,9 +7168,8 @@ function renderOpenWorldCanvas() {
     ctx.ellipse(px, py + 12, 9, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const petGroup = assets.wildSprites[stats.petObj.color] || Object.values(assets.wildSprites)[0];
-    const petImg = petGroup[0][animFrame];
-    ctx.drawImage(petImg, px - 14, py - 14, 28, 28);
+    const petY = (assets.wildRows[stats.petObj.color] || 0) * 20;
+    ctx.drawImage(assets.wildAtlas, animFrame * 20, petY, 20, 20, px - 14, py - 14, 28, 28);
   }
 
   if (hero.invuln <= 0 || Math.floor(nowMs / 75) % 2 === 0) {
@@ -6912,16 +7197,15 @@ function renderOpenWorldCanvas() {
   }
 
   for (const t of map.trees) {
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
-    ctx.beginPath();
-    ctx.ellipse(t.x, t.y + 18, 22, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (t.x < viewLeft || t.x > viewRight || t.y < viewTop || t.y > viewBottom) continue;
+    drawAdventureShadow(ctx, treeShadow, t.x, t.y + 18);
     const tImg = assets.treeSprites[t.variant % assets.treeSprites.length];
     ctx.drawImage(tImg, t.x - 28, t.y - 34, 56, 56);
   }
 
-  if (map.fireflies) {
+  if (map.fireflies && !advLite) {
     for (const ff of map.fireflies) {
+      if (ff.x < viewLeft || ff.x > viewRight || ff.y < viewTop || ff.y > viewBottom) continue;
       const glow = 0.35 + 0.45 * Math.sin(ff.phase * 2);
       ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
       ctx.beginPath();
@@ -6931,10 +7215,12 @@ function renderOpenWorldCanvas() {
   }
 
   for (const p of advSession.particles) {
+    if (p.x < viewLeft || p.x > viewRight || p.y < viewTop || p.y > viewBottom) continue;
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x, p.y, p.size, p.size);
   }
   for (const ft of advSession.floatTexts) {
+    if (ft.x < viewLeft - 120 || ft.x > viewRight + 120 || ft.y < viewTop || ft.y > viewBottom) continue;
     ctx.font = "900 15px 'Noto Sans TC', sans-serif";
     ctx.textAlign = "center";
     ctx.strokeStyle = "#090d16";
@@ -6946,11 +7232,16 @@ function renderOpenWorldCanvas() {
 
   ctx.restore();
 
-  const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.max(W, H) * 0.75);
-  vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(6, 10, 22, 0.38)");
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
+  // Full-screen alpha blending is expensive on older GPUs; skip only in lite mode.
+  if (!advLite) {
+    if (!advVignette) {
+      advVignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.max(W, H) * 0.75);
+      advVignette.addColorStop(0, "rgba(0,0,0,0)");
+      advVignette.addColorStop(1, "rgba(6, 10, 22, 0.38)");
+    }
+    ctx.fillStyle = advVignette;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   const mw = 86,mh = 86;
   const mx = W - mw - 12,my = 48;
@@ -7006,7 +7297,22 @@ window.setDexFilter = function (f) {
   renderDexGrid();
 };
 
-function renderDexGrid() {
+const DEX_PAGE_SIZE = 48;
+let dexPage = 0;
+function releaseDexCanvases() {
+  const canvases = document.querySelectorAll("#dexCardGrid canvas");
+  for (let i = 0; i < canvases.length; i++) {
+    canvases[i].width = canvases[i].height = 1;
+  }
+}
+window.changeDexPage = function (delta, scrollToTop = false) {
+  dexPage = Math.max(0, dexPage + delta);
+  renderDexGrid(false);
+  if (scrollToTop) document.getElementById("dexPager").scrollIntoView(true);
+};
+
+function renderDexGrid(resetPage = true) {
+  if (resetPage) dexPage = 0;
   const sel = document.getElementById("dexWorldFilter");
   const curVal = sel.value || "ALL";
   sel.innerHTML = `<option value="ALL">全部卡匣</option>` + state.worlds.map((w) =>
@@ -7046,8 +7352,18 @@ function renderDexGrid() {
     return true;
   });
 
+  const pages = Math.max(1, Math.ceil(filtered.length / DEX_PAGE_SIZE));
+  dexPage = Math.min(dexPage, pages - 1);
+  const page = filtered.slice(dexPage * DEX_PAGE_SIZE, (dexPage + 1) * DEX_PAGE_SIZE);
+  document.getElementById("dexPageInfo").textContent = (dexPage + 1) + " / " + pages + " 頁 · " + filtered.length + " 張";
+  document.getElementById("dexPrevPage").disabled = dexPage === 0;
+  document.getElementById("dexNextPage").disabled = dexPage + 1 >= pages;
+  document.getElementById("dexPageInfoBottom").textContent = document.getElementById("dexPageInfo").textContent;
+  document.getElementById("dexPrevPageBottom").disabled = dexPage === 0;
+  document.getElementById("dexNextPageBottom").disabled = dexPage + 1 >= pages;
   const grid = document.getElementById("dexCardGrid");
-  grid.innerHTML = filtered.map((item, i) => {
+  releaseDexCanvases();
+  grid.innerHTML = page.map((item, i) => {
     const p = getWordProgress(item);
     const unlocked = p.seen > 0;
     const rarity = getWordRarity(item.en);
@@ -7088,7 +7404,7 @@ function renderDexGrid() {
         `;
   }).join("");
 
-  filtered.forEach((item, i) => {
+  page.forEach((item, i) => {
     const p = getWordProgress(item);
     const cid = `dex_cv_${i}_${hashString(item.en)}`;
     const cv = document.getElementById(cid);
@@ -7409,6 +7725,7 @@ window.applyBulkWordsToLocal = function () {
       name: newWorldName,
       words: []
     };
+    uniqueWordsCache = null;
     state.worlds.push(targetWorld);
     state.selectedWorldId = targetWorld.id;
   } else {
@@ -7422,6 +7739,7 @@ window.applyBulkWordsToLocal = function () {
     return;
   }
 
+  uniqueWordsCache = null;
   if (mode === "replace") {
     targetWorld.words = parsed.map((item, idx) => _objectSpread(_objectSpread({}, item), {}, { no: idx + 1 }));
   } else {
@@ -7717,6 +8035,11 @@ window.confirmApplyTransferRestore = function () {
  * ========================================================================= */
 window.addEventListener("resize", () => {
   if (currentTab === "adventure") resizeAdventureCanvas();
+});
+document.addEventListener("visibilitychange", () => {
+  if (currentTab !== "adventure") return;
+  clearAdventureMovementKeys();
+  resetAdventureFrameTiming();
 });
 
 saveState();

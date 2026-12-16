@@ -1,0 +1,142 @@
+{
+  "browser": "144.0.7559.96",
+  "viewport": [
+    1024,
+    768
+  ],
+  "seed": 12345,
+  "original": {
+    "scene": {
+      "words": 243,
+      "monsters": 17,
+      "trees": 23,
+      "crates": 16
+    },
+    "bench": {
+      "counts": {
+        "drawImage": 255,
+        "fillRect": 157,
+        "strokeRect": 2,
+        "beginPath": 123,
+        "arc": 48,
+        "ellipse": 57,
+        "fillText": 17,
+        "strokeText": 0,
+        "createLinearGradient": 1,
+        "createRadialGradient": 1,
+        "roundRect": 18,
+        "stroke": 21,
+        "fill": 121,
+        "save": 22,
+        "restore": 22,
+        "translate": 7,
+        "rotate": 0,
+        "setLineDash": 1,
+        "clearRect": 1
+      },
+      "total": 874,
+      "ms": [
+        0.9066666666670548,
+        1.1916666666666667,
+        0.8216666666664726,
+        0.9333333333333333,
+        0.9016666666662786
+      ],
+      "canvas": [
+        992,
+        583
+      ],
+      "median_ms": 0.9066666666670548
+    },
+    "page_errors": []
+  },
+  "optimized": {
+    "scene": {
+      "words": 243,
+      "monsters": 17,
+      "trees": 23,
+      "crates": 16
+    },
+    "bench": {
+      "counts": {
+        "drawImage": 67,
+        "fillRect": 36,
+        "strokeRect": 0,
+        "beginPath": 4,
+        "arc": 2,
+        "ellipse": 1,
+        "fillText": 0,
+        "strokeText": 0,
+        "createLinearGradient": 0,
+        "createRadialGradient": 0,
+        "roundRect": 1,
+        "stroke": 3,
+        "fill": 3,
+        "save": 15,
+        "restore": 15,
+        "translate": 3,
+        "rotate": 0,
+        "setLineDash": 1,
+        "clearRect": 1
+      },
+      "total": 152,
+      "ms": [
+        0.33499999999961194,
+        0.2383333333331393,
+        0.2366666666668607,
+        0.22333333333372138,
+        0.24166666666666667
+      ],
+      "canvas": [
+        744,
+        437
+      ],
+      "median_ms": 0.2383333333331393
+    },
+    "page_errors": []
+  },
+  "regression": {
+    "hits": {
+      "correct": true,
+      "wrong": true
+    },
+    "touch": true,
+    "movement_x": 998.1587999999996,
+    "displayed_fps": "30 FPS · 75%",
+    "capture": {
+      "count": 1,
+      "ring": 0.5904240000000329,
+      "frozen": true
+    },
+    "outcome": {
+      "done": true,
+      "ringRaf": null,
+      "count": 1
+    },
+    "resume": {
+      "q": 1,
+      "renderCount": 14,
+      "inCapture": false
+    },
+    "high_mode": {
+      "lite": false,
+      "scale": 1,
+      "width": 992,
+      "logical": 992
+    },
+    "dex": {
+      "pages": [
+        48,
+        48,
+        48,
+        48,
+        48,
+        3
+      ],
+      "total": 243,
+      "cache": 128,
+      "terrainReleased": true,
+      "worldReleased": true
+    }
+  }
+}
