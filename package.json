@@ -1,0 +1,14 @@
+{
+  "name": "pixelmon-craft",
+  "private": true,
+  "description": "English vocabulary game.",
+  "scripts": {
+    "build:compat": "node tools/build-compat.js"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.8",
+    "@babel/preset-env": "^8.1.5",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.17"
+  }
+}
