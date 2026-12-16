@@ -56,7 +56,3 @@ python tools/perf-smoke.py /path/to/original/index.html index.html
 ```
 
 Use `--chromium /path/to/chromium` to use an installed Chromium executable.
-
-## 舊版 Safari 相容建置
-
-優化前的 Safari 相容版完整保留為 `safari-compat.html`，可由 GitHub Pages 的 `/pixelmon-craft/safari-compat.html` 開啟；`index.html` 為目前的優化版。
