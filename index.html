@@ -514,6 +514,12 @@ video {
 .pointer-events-auto {
   pointer-events: auto;
 }
+.visible {
+  visibility: visible;
+}
+.static {
+  position: static;
+}
 .fixed {
   position: fixed;
 }
@@ -3802,7 +3808,7 @@ function buildOutlinedPixelSprite(mat, palette, outlineColor = "#080c16", silhou
   off.width = N;
   off.height = N;
   const octx = off.getContext("2d");
-  const light = {}, dark = {};
+  const light = {},dark = {};
   if (!silhouette) {
     for (const key in palette) {
       light[key] = shadeHexColor(palette[key], 24);
@@ -5095,6 +5101,39 @@ window.confirmExitBattle = function () {
  * 2B. 開放世界狩獵冒險（PokéSurvivor 風格沉浸式 2D 動作 RPG）
  * ========================================================================= */
 const ADV_WORLD_SIZE = 1600;
+const ADV_OBSTACLE_COUNT = 27;
+const ADV_OBSTACLE_CELL = 128;
+const ADV_OBSTACLE_COLS = Math.ceil(ADV_WORLD_SIZE / ADV_OBSTACLE_CELL);
+const ADV_MONSTER_TARGET = 20;
+const ADV_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+function advDistSq(ax, ay, bx, by) {
+  const dx = ax - bx,dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+// Match the camera's logical viewport, independent of adaptive canvas resolution.
+function adventureOutsideView(x, y, pad = 80) {
+  const w = advCanvasWidth || 1024,h = advCanvasHeight || 768;
+  const hero = advSession.hero;
+  const left = Math.max(0, Math.min(ADV_WORLD_SIZE - w, hero.x - w / 2));
+  const top = Math.max(0, Math.min(ADV_WORLD_SIZE - h, hero.y - h / 2));
+  return x < left - pad || x > left + w + pad || y < top - pad || y > top + h + pad;
+}
+
+function rebuildAdventureObstacleGrid(map) {
+  const cells = new Array(ADV_OBSTACLE_COLS * ADV_OBSTACLE_COLS);
+  for (const t of map.trees) {
+    const key = Math.floor(t.y / ADV_OBSTACLE_CELL) * ADV_OBSTACLE_COLS + Math.floor(t.x / ADV_OBSTACLE_CELL);
+    if (!cells[key]) cells[key] = [];
+    cells[key].push(t);
+  }
+  map.obstacleCells = cells;
+}
+
+function adventureRoadTile(map, c, r) {
+  return c === 12 || r === 13 || r >= map.roadStart && r <= 13 && map.bridgeCols.indexOf(c) !== -1;
+}
 const advKeysDown = new Set();
 let advJoystickPointerId = null;
 let captureRingRafId = null;
@@ -5114,24 +5153,24 @@ function showAdvToast(msg, duration = 2300) {
  * PokéSurvivor / 不可思議迷宮級離屏地圖磚塊、立體樹冠與野生精靈快取引擎
  * ========================================================================= */
 let advVisualAssets = null;
-let advCanvasWidth = 0, advCanvasHeight = 0;
+let advCanvasWidth = 0,advCanvasHeight = 0;
 let advCanvasContext = null;
 let advTerrainCache = null;
 let advVignette = null;
 let advLabelAtlas = null;
 const advLabelReady = new Array(52).fill(false);
 const advIsMobile = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) ||
-  (/Mac/i.test(navigator.platform || "") && (navigator.maxTouchPoints || 0) > 1);
+/Mac/i.test(navigator.platform || "") && (navigator.maxTouchPoints || 0) > 1;
 let advLite = advIsMobile;
 try {
   const savedPerfMode = localStorage.getItem("pixelmon_adv_perf_mode");
   if (savedPerfMode === "lite" || savedPerfMode === "high") advLite = savedPerfMode === "lite";
 } catch (e) {}
 let advScale = advLite ? 0.75 : 1;
-let advNextFrame = 0, advPerfStart = 0, advPerfFrames = 0, advSlowWindows = 0;
+let advNextFrame = 0,advPerfStart = 0,advPerfFrames = 0,advSlowWindows = 0;
 let advFrozen = false;
 let advResizePending = false;
-let advKeyboardKnobX = NaN, advKeyboardKnobY = NaN;
+let advKeyboardKnobX = NaN,advKeyboardKnobY = NaN;
 
 function resetAdventureFrameTiming() {
   advLastTime = performance.now();
@@ -5154,7 +5193,7 @@ function syncAdventurePerformanceUI() {
 window.toggleAdventurePerformance = function () {
   advLite = !advLite;
   advScale = advLite ? 0.75 : 1;
-  try { localStorage.setItem("pixelmon_adv_perf_mode", advLite ? "lite" : "high"); } catch (e) {}
+  try {localStorage.setItem("pixelmon_adv_perf_mode", advLite ? "lite" : "high");} catch (e) {}
   syncAdventurePerformanceUI();
   resizeAdventureCanvas();
   resetAdventureFrameTiming();
@@ -5162,7 +5201,7 @@ window.toggleAdventurePerformance = function () {
 };
 
 function recordAdventureFrame(now) {
-  if (!advPerfStart) { advPerfStart = now; advPerfFrames = 0; return; }
+  if (!advPerfStart) {advPerfStart = now;advPerfFrames = 0;return;}
   advPerfFrames++;
   const elapsed = now - advPerfStart;
   if (elapsed < 2000) return;
@@ -5185,20 +5224,20 @@ function drawAdventureLabel(ctx, m, locked, y) {
   // Exactly 26 ASCII letters and 2 lock states. Keep all cached labels in one surface.
   const letter = m.letter.charCodeAt(0) - 65;
   const index = (letter >= 0 && letter < 26 ? letter : 0) * 2 + (locked ? 1 : 0);
-  const sx = index % 13 * 48, sy = Math.floor(index / 13) * 24;
+  const sx = index % 13 * 48,sy = Math.floor(index / 13) * 24;
   if (!advLabelAtlas) {
     advLabelAtlas = document.createElement("canvas");
-    advLabelAtlas.width = 13 * 48; advLabelAtlas.height = 4 * 24;
+    advLabelAtlas.width = 13 * 48;advLabelAtlas.height = 4 * 24;
   }
   if (!advLabelReady[index]) {
     const g = advLabelAtlas.getContext("2d");
     g.fillStyle = locked ? "#facc15" : "rgba(11, 17, 32, 0.9)";
-    g.beginPath(); g.roundRect(sx + 2, sy + 2, 44, 20, 7); g.fill();
+    g.beginPath();g.roundRect(sx + 2, sy + 2, 44, 20, 7);g.fill();
     g.strokeStyle = locked ? "#ffffff" : m.color;
-    g.lineWidth = locked ? 2.2 : 1.6; g.stroke();
+    g.lineWidth = locked ? 2.2 : 1.6;g.stroke();
     // Larger system monospace letters remain legible at 50-75% rendering scale.
     g.font = "900 15px monospace";
-    g.textAlign = "center"; g.textBaseline = "middle";
+    g.textAlign = "center";g.textBaseline = "middle";
     g.fillStyle = locked ? "#090d16" : "#f8fafc";
     g.fillText(m.letter + " " + m.lowerLetter, sx + 24, sy + 12.5);
     advLabelReady[index] = true;
@@ -5211,10 +5250,10 @@ function getAdventureShadow(assets, rx, ry, alpha) {
   if (!assets.shadows) assets.shadows = {};
   if (!assets.shadows[key]) {
     const c = document.createElement("canvas");
-    c.width = Math.ceil(rx * 2 + 4); c.height = Math.ceil(ry * 2 + 4);
+    c.width = Math.ceil(rx * 2 + 4);c.height = Math.ceil(ry * 2 + 4);
     const g = c.getContext("2d");
     g.fillStyle = "rgba(0,0,0," + alpha + ")";
-    g.beginPath(); g.ellipse(c.width / 2, c.height / 2, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath();g.ellipse(c.width / 2, c.height / 2, rx, ry, 0, 0, Math.PI * 2);g.fill();
     assets.shadows[key] = c;
   }
   return assets.shadows[key];
@@ -5332,6 +5371,17 @@ function ensureAdvVisualAssets() {
     return buildOutlinedPixelSprite(mat, leafPalettes[variant], "#071f12", false);
   });
 
+  // One reusable pixel-art rock; no canvas allocation when a rock respawns.
+  const rockMat = Array.from({ length: 24 }, () => Array(24).fill(0));
+  for (let y = 6; y <= 20; y++) {
+    for (let x = 3; x <= 20; x++) {
+      const dx = (x - 11.5) / 9,dy = (y - 14) / 8;
+      if (dx * dx + dy * dy <= 1) rockMat[y][x] = y < 11 ? 1 : x < 12 ? 2 : 3;
+    }
+  }
+  rockMat[10][8] = 4;rockMat[11][7] = 4;rockMat[12][7] = 4;
+  const rockSprite = buildOutlinedPixelSprite(rockMat, { 1: "#cbd5e1", 2: "#94a3b8", 3: "#64748b", 4: "#e2e8f0" }, "#263244", false);
+
   const chestMat = Array.from({ length: 20 }, () => Array(20).fill(0));
   for (let y = 5; y <= 16; y++) {
     for (let x = 3; x <= 16; x++) {
@@ -5344,7 +5394,7 @@ function ensureAdvVisualAssets() {
 
   const wildColors = ["#f97316", "#38bdf8", "#4ade80", "#eab308", "#c084fc", "#fb7185", "#2dd4bf"];
   const wildAtlas = document.createElement("canvas");
-  wildAtlas.width = 12 * 20; wildAtlas.height = wildColors.length * 20;
+  wildAtlas.width = 12 * 20;wildAtlas.height = wildColors.length * 20;
   const wildCtx = wildAtlas.getContext("2d");
   wildCtx.imageSmoothingEnabled = false;
   const wildRows = {};
@@ -5399,7 +5449,7 @@ function ensureAdvVisualAssets() {
     }
   });
 
-  advVisualAssets = { grassTiles, pathTile, ruinTile, sandTile, treeSprites, chestSprite, wildAtlas, wildRows };
+  advVisualAssets = { grassTiles, pathTile, ruinTile, sandTile, treeSprites, rockSprite, chestSprite, wildAtlas, wildRows };
   return advVisualAssets;
 }
 
@@ -5435,7 +5485,7 @@ function clearAdventureMovementKeys() {
   advKeysDown.clear();
   advJoystickPointerId = null;
   advKeyboardKnobX = advKeyboardKnobY = NaN;
-  if (advSession) { advSession.joyVec.x = 0; advSession.joyVec.y = 0; }
+  if (advSession) {advSession.joyVec.x = 0;advSession.joyVec.y = 0;}
   const knob = document.getElementById("advJoystickKnob");
   if (knob) knob.style.transform = "translate(0px, 0px)";
 }
@@ -5493,64 +5543,108 @@ function resizeAdventureCanvas() {
 
 function isWalkablePoint(x, y, map) {
   const margin = 24;
-  if (x < margin || y < margin || x > ADV_WORLD_SIZE - margin || y > ADV_WORLD_SIZE - margin) {
-    return false;
-  }
+  if (x < margin || y < margin || x > ADV_WORLD_SIZE - margin || y > ADV_WORLD_SIZE - margin) return false;
   if (y > map.riverY - 12 && y < map.riverY + map.riverH + 12) {
-    const onBridge = map.bridges.some((b) => x >= b.x + 8 && x <= b.x + b.w - 8);
-    if (!onBridge) return false;
+    if (!map.bridges.some((b) => x >= b.x + 8 && x <= b.x + b.w - 8)) return false;
   }
-  for (const t of map.trees) {
-    const dx = x - t.x, dy = y - t.y, radius = t.r + 14;
-    if (dx * dx + dy * dy < radius * radius) return false;
+  const cells = map.obstacleCells;
+  // A 36px maximum collision radius touches at most four 128px cells.
+  const left = Math.max(0, Math.floor((x - 36) / ADV_OBSTACLE_CELL));
+  const right = Math.min(ADV_OBSTACLE_COLS - 1, Math.floor((x + 36) / ADV_OBSTACLE_CELL));
+  const top = Math.max(0, Math.floor((y - 36) / ADV_OBSTACLE_CELL));
+  const bottom = Math.min(ADV_OBSTACLE_COLS - 1, Math.floor((y + 36) / ADV_OBSTACLE_CELL));
+  for (let row = top; row <= bottom; row++) {
+    for (let col = left; col <= right; col++) {
+      const bucket = cells[row * ADV_OBSTACLE_COLS + col];
+      if (!bucket) continue;
+      for (const t of bucket) {
+        const radius = t.r + 14;
+        if (advDistSq(x, y, t.x, t.y) < radius * radius) return false;
+      }
+    }
   }
   return true;
 }
 
-function generateOpenWorldMap() {
-  const riverY = 660;
-  const riverH = 88;
-  const bridges = [
-  { x: 310, w: 124 },
-  { x: 738, w: 132 },
-  { x: 1170, w: 124 }];
-
-
-  const trees = [];
-  for (let i = 0; i < 38; i++) {
-    const tx = 95 + Math.random() * (ADV_WORLD_SIZE - 190);
-    const ty = 95 + Math.random() * (ADV_WORLD_SIZE - 190);
-    if (ty > riverY - 52 && ty < riverY + riverH + 52) continue;
-    if (Math.abs(tx - 804) < 58 || Math.abs(ty - 840) < 54) continue;
-    if (Math.hypot(tx - 800, ty - 840) < 150) continue;
-    if (trees.some((t) => Math.hypot(t.x - tx, t.y - ty) < 78)) continue;
-    trees.push({ x: tx, y: ty, r: 22, variant: i % 3 });
+function validAdventureObstacle(map, x, y, moving = false) {
+  if (x < 95 || y < 95 || x > ADV_WORLD_SIZE - 95 || y > ADV_WORLD_SIZE - 95) return false;
+  // Protect the camp, the cross-road, the river banks and every bridge approach.
+  if (y > map.riverY - 72 && y < map.riverY + map.riverH + 72) return false;
+  if (Math.abs(x - 800) < 82 || Math.abs(y - 840) < 76 || advDistSq(x, y, 800, 840) < 175 * 175) return false;
+  if (y >= map.roadStart * 64 - 44 && y <= 900 && map.bridgeCols.some((c) => Math.abs(x - (c * 64 + 32)) < 80)) return false;
+  if (map.trees.some((t) => advDistSq(x, y, t.x, t.y) < 100 * 100)) return false;
+  if (map.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 65 * 65)) return false;
+  if (moving) {
+    const hero = advSession.hero,pet = advSession.pet;
+    if (!adventureOutsideView(x, y) || advDistSq(x, y, hero.x, hero.y) < 240 * 240 || advDistSq(x, y, pet.x, pet.y) < 100 * 100) return false;
+    if (advSession.monsters.some((m) => advDistSq(x, y, m.x, m.y) < 65 * 65)) return false;
+    if (advSession.drops.some((d) => advDistSq(x, y, d.x, d.y) < 65 * 65)) return false;
   }
+  return true;
+}
 
-  const mapObj = { riverY, riverH, bridges, trees, crates: [], decors: [], fireflies: [] };
+function findAdventureObstacle(map, moving = false) {
+  const attempts = moving ? 24 : 180;
+  for (let i = 0; i < attempts; i++) {
+    const x = 95 + Math.random() * (ADV_WORLD_SIZE - 190);
+    const y = 95 + Math.random() * (ADV_WORLD_SIZE - 190);
+    if (moving && advDistSq(x, y, advSession.hero.x, advSession.hero.y) > 1000 * 1000) continue;
+    if (!validAdventureObstacle(map, x, y, moving)) continue;
+    const rock = Math.random() < 0.32;
+    return { x, y, r: rock ? 19 : 22, variant: Math.floor(Math.random() * 3), kind: rock ? "rock" : "tree" };
+  }
+  return null;
+}
 
+function generateOpenWorldMap() {
+  // Procedural geography is stable within one adventure, so the terrain cache
+  // stays valid and bridges never move beneath the player.
+  const riverY = 512 + Math.floor(Math.random() * 11) * 16;
+  const riverH = 88;
+  const bridgeCols = [3 + Math.floor(Math.random() * 5), 12, 17 + Math.floor(Math.random() * 5)];
+  const bridges = bridgeCols.map((c) => ({ x: c * 64 + 32 - 62, w: 124 }));
+  const mapObj = { riverY, riverH, bridges, bridgeCols, roadStart: Math.max(1, Math.floor(riverY / 64) - 2),
+    ruinCols: 5 + Math.floor(Math.random() * 3), ruinRows: 4 + Math.floor(Math.random() * 3),
+    sandCol: 15 + Math.floor(Math.random() * 5), sandRow: 15 + Math.floor(Math.random() * 5),
+    grassSeed: Math.floor(Math.random() * 2147483647), trees: [], crates: [], decors: [], fireflies: [] };
+  for (let i = 0; i < ADV_OBSTACLE_COUNT; i++) {
+    const obstacle = findAdventureObstacle(mapObj);
+    if (!obstacle) break;
+    mapObj.trees.push(obstacle);
+  }
+  rebuildAdventureObstacleGrid(mapObj);
   for (let i = 0; i < 16; i++) {
     for (let tries = 0; tries < 20; tries++) {
-      const cx = 100 + Math.random() * (ADV_WORLD_SIZE - 200);
-      const cy = 100 + Math.random() * (ADV_WORLD_SIZE - 200);
-      if (Math.hypot(cx - 800, cy - 840) < 120) continue;
-      if (isWalkablePoint(cx, cy, mapObj)) {
-        mapObj.crates.push({ x: cx, y: cy });
-        break;
-      }
+      const x = 100 + Math.random() * (ADV_WORLD_SIZE - 200);
+      const y = 100 + Math.random() * (ADV_WORLD_SIZE - 200);
+      if (advDistSq(x, y, 800, 840) < 120 * 120 || !isWalkablePoint(x, y, mapObj)) continue;
+      if (mapObj.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 48 * 48)) continue;
+      mapObj.crates.push({ x, y });
+      break;
     }
   }
-
   for (let i = 0; i < 45; i++) {
-    mapObj.fireflies.push({
-      x: Math.random() * ADV_WORLD_SIZE,
-      y: Math.random() * ADV_WORLD_SIZE,
-      phase: Math.random() * Math.PI * 2,
-      speed: 12 + Math.random() * 18
-    });
+    mapObj.fireflies.push({ x: Math.random() * ADV_WORLD_SIZE, y: Math.random() * ADV_WORLD_SIZE,
+      phase: Math.random() * Math.PI * 2, speed: 12 + Math.random() * 18 });
   }
-
   return mapObj;
+}
+
+// Relocate at most one off-screen obstacle per tick. Do not rebuild the terrain.
+function refreshAdventureObstacle() {
+  const map = advSession.map,hero = advSession.hero;
+  let index = -1,farthest = 0;
+  for (let i = 0; i < map.trees.length; i++) {
+    const t = map.trees[i],d = advDistSq(t.x, t.y, hero.x, hero.y);
+    if (d > 300 * 300 && d > farthest && adventureOutsideView(t.x, t.y)) {index = i;farthest = d;}
+  }
+  if (index < 0 && map.trees.length >= ADV_OBSTACLE_COUNT) return false;
+  const next = findAdventureObstacle(map, true);
+  if (!next) return false;
+  if (map.trees.length < ADV_OBSTACLE_COUNT) map.trees.push(next);else
+  map.trees[index] = next;
+  rebuildAdventureObstacleGrid(map);
+  return true;
 }
 
 function startOpenWorldAdventure(pool) {
@@ -5590,6 +5684,8 @@ function startOpenWorldAdventure(pool) {
     buildHeroSpriteCanvas(0, true)],
 
     map,
+    obstacleRefreshTimer: 3 + Math.random() * 2,
+    monsterRefreshTimer: 1.5 + Math.random(),
     hero: {
       x: 800,
       y: 840,
@@ -5695,87 +5791,156 @@ function spawnMonstersForCurrentQuest() {
   const wd = getCurrentQuestWordObj();
   if (!wd || !advSession) return;
   advSession.monsters = [];
-
+  advSession.monsterRefreshTimer = 1.5 + Math.random();
   const neededLetters = [];
   for (let i = advSession.letterIdx; i < wd.en.length; i++) {
     if (/[a-zA-Z]/.test(wd.en[i])) neededLetters.push(wd.en[i].toUpperCase());
   }
-
-  neededLetters.forEach((ch, idx) => {
-    const angle = idx / Math.max(1, neededLetters.length) * Math.PI * 2 + Math.random() * 0.5;
+  // Keep the immediate target first, even for very long imported words.
+  ensureAdventureQuestMonster();
+  for (let i = 1; i < neededLetters.length && advSession.monsters.length < ADV_MONSTER_TARGET; i++) {
+    const angle = i / Math.max(1, neededLetters.length) * Math.PI * 2 + Math.random() * 0.5;
     const dist = 135 + Math.random() * 140;
-    spawnOneLetterMonster(ch, advSession.hero.x + Math.cos(angle) * dist, advSession.hero.y + Math.sin(angle) * dist);
-  });
-
-  const allAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  const targetSet = new Set(neededLetters);
-  const extraCount = 12 + Math.floor(Math.random() * 6);
-  for (let i = 0; i < extraCount; i++) {
-    let ch = allAlpha[Math.floor(Math.random() * allAlpha.length)];
-    if (i < 3 && targetSet.size > 0) {
-      const arr = Array.from(targetSet);
-      ch = arr[i % arr.length];
-    }
+    spawnOneLetterMonster(neededLetters[i], advSession.hero.x + Math.cos(angle) * dist, advSession.hero.y + Math.sin(angle) * dist);
+  }
+  for (let i = 0; i < ADV_MONSTER_TARGET && advSession.monsters.length < ADV_MONSTER_TARGET; i++) {
+    const ch = i < 3 && neededLetters.length ? neededLetters[i % neededLetters.length] : ADV_ALPHABET[Math.floor(Math.random() * 26)];
     spawnOneLetterMonster(ch);
   }
 }
 
-function maintainWildLetterMonsters() {
-  if (!advSession || advSession.inCapture) return;
-  const wd = getCurrentQuestWordObj();
-  if (!wd) return;
-  const expected = (wd.en[advSession.letterIdx] || "").toUpperCase();
-  if (expected && !advSession.monsters.some((m) => m.letter === expected)) {
-    const ang = Math.random() * Math.PI * 2;
-    spawnOneLetterMonster(expected, advSession.hero.x + Math.cos(ang) * 150, advSession.hero.y + Math.sin(ang) * 150);
+function adventureSameBank(x, y, hero, map) {
+  // A player on a bridge can approach either bank; otherwise keep the quest
+  // target on the player's bank whenever we have to generate a new one.
+  if (hero.y <= map.riverY - 12) return y <= map.riverY - 12;
+  if (hero.y >= map.riverY + map.riverH + 12) return y >= map.riverY + map.riverH + 12;
+  return true;
+}
+
+function validAdventureMonsterPoint(x, y, offscreen, localQuest) {
+  const map = advSession.map,hero = advSession.hero;
+  if (!isWalkablePoint(x, y, map) || advDistSq(x, y, hero.x, hero.y) < 100 * 100) return false;
+  if (offscreen && (!adventureOutsideView(x, y) || advDistSq(x, y, hero.x, hero.y) > 1000 * 1000)) return false;
+  if (localQuest && (!adventureSameBank(x, y, hero, map) || advDistSq(x, y, hero.x, hero.y) > 420 * 420)) return false;
+  if (advSession.monsters.some((m) => advDistSq(x, y, m.x, m.y) < 44 * 44)) return false;
+  if (map.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 42 * 42)) return false;
+  return true;
+}
+
+function findAdventureMonsterPoint(preferX, preferY, offscreen, localQuest) {
+  const hero = advSession.hero;
+  for (let attempt = 0; attempt < 36; attempt++) {
+    let x, y;
+    if (preferX !== null && preferY !== null && attempt < 8) {
+      x = preferX + (Math.random() - 0.5) * 90;
+      y = preferY + (Math.random() - 0.5) * 90;
+    } else if (localQuest || offscreen && attempt < 24) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = localQuest ? 130 + Math.random() * 260 : 340 + Math.random() * 620;
+      x = hero.x + Math.cos(angle) * radius;
+      y = hero.y + Math.sin(angle) * radius;
+    } else {
+      x = 70 + Math.random() * (ADV_WORLD_SIZE - 140);
+      y = 70 + Math.random() * (ADV_WORLD_SIZE - 140);
+    }
+    if (validAdventureMonsterPoint(x, y, offscreen, localQuest)) return { x, y };
   }
-  while (advSession.monsters.length < 13) {
-    const allAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    spawnOneLetterMonster(allAlpha[Math.floor(Math.random() * allAlpha.length)]);
+  // Bounded deterministic fallback for a quest letter; never use an unchecked
+  // fixed coordinate that might be a river or newly generated obstacle.
+  if (localQuest) {
+    for (let radius = 140; radius <= 420; radius += 56) {
+      for (let i = 0; i < 16; i++) {
+        const angle = i * Math.PI / 8;
+        const x = hero.x + Math.cos(angle) * radius,y = hero.y + Math.sin(angle) * radius;
+        if (validAdventureMonsterPoint(x, y, offscreen, true)) return { x, y };
+      }
+    }
+  }
+  return null;
+}
+
+function ensureAdventureQuestMonster() {
+  const wd = getCurrentQuestWordObj();
+  if (!wd || !advSession || advSession.inCapture) return false;
+  const expected = (wd.en[advSession.letterIdx] || "").toUpperCase();
+  if (!/^[A-Z]$/.test(expected)) return false;
+  // An existing target anywhere in this connected map remains valid. Only
+  // add another when no nearby target on the current bank exists and a slot
+  // is available; never remove a visible monster to make room.
+  const hero = advSession.hero,map = advSession.map;
+  const hasTarget = advSession.monsters.some((m) => m.letter === expected);
+  if (advSession.monsters.some((m) => m.letter === expected && adventureSameBank(m.x, m.y, hero, map) && advDistSq(m.x, m.y, hero.x, hero.y) <= 420 * 420)) return false;
+  if (advSession.monsters.length >= ADV_MONSTER_TARGET) {
+    if (hasTarget) return false;
+    // Normally unreachable: a correct hit frees one slot before this call.
+    // If there is no target, allow one reserved quest slot rather than stall.
+    if (advSession.monsters.length > ADV_MONSTER_TARGET) return false;
+  }
+  return spawnOneLetterMonster(expected, null, null, false, true) || !hasTarget && spawnOneLetterMonster(expected);
+}
+
+function maintainWildLetterMonsters() {
+  if (!advSession || advSession.inCapture || !getCurrentQuestWordObj()) return;
+  ensureAdventureQuestMonster();
+  // A bounded loop replaces the old unbounded while loop; rare crowded maps
+  // may reject a spawn, and the next periodic tick retries.
+  for (let i = 0; i < 13 && advSession.monsters.length < 13; i++) {
+    if (!spawnOneLetterMonster(ADV_ALPHABET[Math.floor(Math.random() * 26)])) break;
   }
 }
 
-function spawnOneLetterMonster(letterChar, preferX = null, preferY = null) {
-  const map = advSession.map;
-  let x = preferX;
-  let y = preferY;
-  for (let attempt = 0; attempt < 25; attempt++) {
-    const tx = preferX !== null && attempt < 8 ?
-    preferX + (Math.random() - 0.5) * 90 :
-    70 + Math.random() * (ADV_WORLD_SIZE - 140);
-    const ty = preferY !== null && attempt < 8 ?
-    preferY + (Math.random() - 0.5) * 90 :
-    70 + Math.random() * (ADV_WORLD_SIZE - 140);
-    if (isWalkablePoint(tx, ty, map) && Math.hypot(tx - advSession.hero.x, ty - advSession.hero.y) > 75) {
-      x = tx;
-      y = ty;
-      break;
-    }
+function refreshAdventureMonsters() {
+  const wd = getCurrentQuestWordObj();
+  if (!wd) return false;
+  if (ensureAdventureQuestMonster()) return true;
+  const monsters = advSession.monsters,hero = advSession.hero;
+  const expected = (wd.en[advSession.letterIdx] || "").toUpperCase();
+  let index = -1,farthest = 0;
+  for (let i = 0; i < monsters.length; i++) {
+    const m = monsters[i],d = advDistSq(m.x, m.y, hero.x, hero.y);
+    // Never despawn the current required letter during periodic refresh.
+    if (m.letter !== expected && d > 300 * 300 && d > farthest && adventureOutsideView(m.x, m.y)) {index = i;farthest = d;}
   }
-  if (x === null || y === null || !isWalkablePoint(x, y, map)) {
-    x = 800;
-    y = 560;
-  }
+  if (monsters.length >= ADV_MONSTER_TARGET && index < 0) return false;
+  // Retire the reserved extra slot before generating another monster.
+  if (monsters.length > ADV_MONSTER_TARGET) {monsters.splice(index, 1);return true;}
+  const ch = ADV_ALPHABET[Math.floor(Math.random() * 26)];
+  if (!spawnOneLetterMonster(ch, null, null, true)) return false;
+  if (monsters.length > ADV_MONSTER_TARGET) monsters.splice(index, 1);
+  return true;
+}
 
+function updateAdventurePopulation(dt) {
+  if (!advSession || advSession.inCapture || document.hidden) return;
+  advSession.obstacleRefreshTimer -= dt;
+  advSession.monsterRefreshTimer -= dt;
+  if (advSession.obstacleRefreshTimer <= 0) {
+    advSession.obstacleRefreshTimer = 3 + Math.random() * 2;
+    refreshAdventureObstacle();
+    // Stagger work: at most one generation operation per physics step.
+  } else if (advSession.monsterRefreshTimer <= 0) {
+    advSession.monsterRefreshTimer = 1.5 + Math.random();
+    refreshAdventureMonsters();
+  }
+}
+
+function spawnOneLetterMonster(letterChar, preferX = null, preferY = null, offscreen = false, localQuest = false) {
+  const point = findAdventureMonsterPoint(preferX, preferY, offscreen, localQuest);
+  if (!point) return false;
   const upper = letterChar.toUpperCase();
   const lower = letterChar.toLowerCase();
   const huePalette = ["#f97316", "#38bdf8", "#4ade80", "#eab308", "#c084fc", "#fb7185", "#2dd4bf"];
   const color = huePalette[upper.charCodeAt(0) % huePalette.length];
-
   advSession.monsters.push({
     id: "m_" + Math.random().toString(36).slice(2, 9),
-    letter: upper,
-    lowerLetter: lower,
+    letter: upper, lowerLetter: lower,
     species: (upper.charCodeAt(0) + Math.floor(Math.random() * 6)) % 6,
-    x,
-    y,
-    vx: (Math.random() - 0.5) * 56,
-    vy: (Math.random() - 0.5) * 56,
+    x: point.x, y: point.y,
+    vx: (Math.random() - 0.5) * 56, vy: (Math.random() - 0.5) * 56,
     changeDirTimer: 1 + Math.random() * 2.2,
-    bobOffset: Math.random() * Math.PI * 2,
-    color,
-    hurtTimer: 0
+    bobOffset: Math.random() * Math.PI * 2, color, hurtTimer: 0
   });
+  return true;
 }
 
 function updateAdventureHud() {
@@ -5968,8 +6133,12 @@ function triggerAdventureSwordAttack() {
       advSession.shakeTimer = 0.24;
       playSfx("hurt");
       const pushAng = Math.atan2(hero.y - targetM.y, hero.x - targetM.x);
-      hero.x = Math.max(50, Math.min(ADV_WORLD_SIZE - 50, hero.x + Math.cos(pushAng) * 34));
-      hero.y = Math.max(50, Math.min(ADV_WORLD_SIZE - 50, hero.y + Math.sin(pushAng) * 34));
+      // Apply knockback in short steps, using the same collision rules as movement.
+      for (let step = 0; step < 4; step++) {
+        const nx = hero.x + Math.cos(pushAng) * 8.5,ny = hero.y + Math.sin(pushAng) * 8.5;
+        if (isWalkablePoint(nx, hero.y, advSession.map)) hero.x = nx;
+        if (isWalkablePoint(hero.x, ny, advSession.map)) hero.y = ny;
+      }
 
       advSession.floatTexts.push({
         x: hero.x,
@@ -6509,14 +6678,14 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       dy = dy / dist * maxR;
     }
     knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    advSession.joyVec.x = dx / maxR; advSession.joyVec.y = dy / maxR;
+    advSession.joyVec.x = dx / maxR;advSession.joyVec.y = dy / maxR;
   };
 
   const resetKnob = () => {
     advJoystickPointerId = null;
     joystickRect = null;
     if (knob) knob.style.transform = "translate(0px, 0px)";
-    if (advSession) { advSession.joyVec.x = 0; advSession.joyVec.y = 0; }
+    if (advSession) {advSession.joyVec.x = 0;advSession.joyVec.y = 0;}
     advKeyboardKnobX = advKeyboardKnobY = NaN;
   };
 
@@ -6556,7 +6725,7 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
     });
   }
 
-  window.addEventListener("resize", () => { joystickRect = null; });
+  window.addEventListener("resize", () => {joystickRect = null;});
   window.addEventListener("blur", () => {
     resetKnob();
     clearAdventureMovementKeys();
@@ -6639,10 +6808,10 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
 
 function adventureGameLoop(now) {
   if (!advSession || currentTab !== "adventure") return;
-  if (advResizePending) { resizeAdventureCanvas(); advResizePending = false; }
+  if (advResizePending) {resizeAdventureCanvas();advResizePending = false;}
   // Capture overlay covers the whole scene: freeze the world instead of repainting it.
   if (advSession.inCapture || document.hidden) {
-    if (!document.hidden && !advFrozen) { renderOpenWorldCanvas(); advFrozen = true; }
+    if (!document.hidden && !advFrozen) {renderOpenWorldCanvas();advFrozen = true;}
     advLastTime = now;
     advNextFrame = 0;
     advPerfStart = 0;
@@ -6651,15 +6820,15 @@ function adventureGameLoop(now) {
     advRafId = requestAnimationFrame(adventureGameLoop);
     return;
   }
-  if (advFrozen) { resetAdventureFrameTiming(); advFrozen = false; }
+  if (advFrozen) {resetAdventureFrameTiming();advFrozen = false;}
   const interval = 1000 / (advLite ? 30 : 60);
   if (advNextFrame && now + 1 < advNextFrame) {
     advRafId = requestAnimationFrame(adventureGameLoop);
     return;
   }
   // Keep the cadence phase, but never run a burst of renders to catch up.
-  if (!advNextFrame || now - advNextFrame >= interval) advNextFrame = now + interval;
-  else advNextFrame += interval;
+  if (!advNextFrame || now - advNextFrame >= interval) advNextFrame = now + interval;else
+  advNextFrame += interval;
   let remaining = Math.min(0.1, Math.max(0, (now - advLastTime) / 1000));
   advLastTime = now;
   // Small bounded physics steps keep collision and movement stable at 30 FPS.
@@ -6691,7 +6860,7 @@ function updateOpenWorldPhysics(dt) {
     const clampedX = Math.max(-1, Math.min(1, ix));
     const clampedY = Math.max(-1, Math.min(1, iy));
     if (clampedX !== advKeyboardKnobX || clampedY !== advKeyboardKnobY) {
-      advKeyboardKnobX = clampedX; advKeyboardKnobY = clampedY;
+      advKeyboardKnobX = clampedX;advKeyboardKnobY = clampedY;
       knob.style.transform = `translate(${(clampedX * 36).toFixed(1)}px, ${(clampedY * 36).toFixed(1)}px)`;
     }
   }
@@ -6749,6 +6918,8 @@ function updateOpenWorldPhysics(dt) {
     }
   }
 
+  updateAdventurePopulation(dt);
+
   const effMagnet = stats.magnetRadius + (advSession.magnetBonus || 0) + 32;
   for (let i = advSession.drops.length - 1; i >= 0; i--) {
     const d = advSession.drops[i];
@@ -6757,8 +6928,8 @@ function updateOpenWorldPhysics(dt) {
       advSession.drops.splice(i, 1);
       continue;
     }
-    const hx = d.x - hero.x, hy = d.y - hero.y;
-    const px = d.x - advSession.pet.x, py = d.y - advSession.pet.y;
+    const hx = d.x - hero.x,hy = d.y - hero.y;
+    const px = d.x - advSession.pet.x,py = d.y - advSession.pet.y;
     const heroDistSq = hx * hx + hy * hy;
     const petDistSq = px * px + py * py;
     if (Math.min(heroDistSq, petDistSq) < effMagnet * effMagnet) {
@@ -6831,30 +7002,31 @@ function getAdventureTerrain(map, assets) {
   const scale = advLite ? 0.75 : 1;
   if (advTerrainCache && advTerrainCache.map === map && advTerrainCache.scale === scale) return advTerrainCache;
   // Release the old large backing store before creating a replacement.
-  if (advTerrainCache) { advTerrainCache.canvas.width = 1; advTerrainCache.canvas.height = 1; }
+  if (advTerrainCache) {advTerrainCache.canvas.width = 1;advTerrainCache.canvas.height = 1;}
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = Math.round(ADV_WORLD_SIZE * scale);
   const ctx = canvas.getContext("2d");
   ctx.scale(scale, scale);
   ctx.imageSmoothingEnabled = false;
   const tile = 64;
-  const startCol = 0, startRow = 0;
-  const endCol = Math.ceil(ADV_WORLD_SIZE / tile) - 1, endRow = endCol;
+  const startCol = 0,startRow = 0;
+  const endCol = Math.ceil(ADV_WORLD_SIZE / tile) - 1,endRow = endCol;
 
   for (let r = startRow; r <= endRow; r++) {
     for (let c = startCol; c <= endCol; c++) {
       const tx = c * tile;
       const ty = r * tile;
-      const isCrossRoad = c === 12 || r === 13 || (c === 5 || c === 19) && r >= 9 && r <= 13;
+      const isCrossRoad = adventureRoadTile(map, c, r);
       let img;
       if (isCrossRoad) {
         img = assets.pathTile;
-      } else if (tx > 1024 && ty > 1024) {
+      } else if (c >= map.sandCol && r >= map.sandRow) {
         img = assets.sandTile;
-      } else if (tx < 448 && ty < 448) {
+      } else if (c < map.ruinCols && r < map.ruinRows) {
         img = assets.ruinTile;
       } else {
-        img = assets.grassTiles[r * 7 + c * 13 & 3];
+        const hash = Math.imul(r + 1, 73856093) ^ Math.imul(c + 1, 19349663) ^ map.grassSeed;
+        img = assets.grassTiles[(hash ^ hash >>> 13) & 3];
       }
       ctx.drawImage(img, tx, ty, tile, tile);
     }
@@ -6963,25 +7135,25 @@ function renderOpenWorldCanvas() {
     camY += (Math.random() - 0.5) * mag;
   }
 
-  camX = Math.round(camX); camY = Math.round(camY);
+  camX = Math.round(camX);camY = Math.round(camY);
   ctx.clearRect(0, 0, W, H);
   ctx.imageSmoothingEnabled = false;
   ctx.save();
   ctx.translate(-camX, -camY);
 
   const terrain = getAdventureTerrain(map, assets);
-  const left = Math.max(0, camX), top = Math.max(0, camY);
-  const right = Math.min(ADV_WORLD_SIZE, camX + W), bottom = Math.min(ADV_WORLD_SIZE, camY + H);
+  const left = Math.max(0, camX),top = Math.max(0, camY);
+  const right = Math.min(ADV_WORLD_SIZE, camX + W),bottom = Math.min(ADV_WORLD_SIZE, camY + H);
   if (right > left && bottom > top) {
     const scale = terrain.scale;
     ctx.drawImage(terrain.canvas, left * scale, top * scale, (right - left) * scale, (bottom - top) * scale,
-      left, top, right - left, bottom - top);
+    left, top, right - left, bottom - top);
   }
   if (!advLite && camY < map.riverY + map.riverH && camY + H > map.riverY) {
     drawAdventureWaves(ctx, map, nowMs, camX, camX + W);
   }
-  const viewLeft = camX - 64, viewRight = camX + W + 64;
-  const viewTop = camY - 64, viewBottom = camY + H + 64;
+  const viewLeft = camX - 64,viewRight = camX + W + 64;
+  const viewTop = camY - 64,viewBottom = camY + H + 64;
   const crateShadow = getAdventureShadow(assets, 16, 6, 0.38);
   const dropShadow = getAdventureShadow(assets, 8, 3.5, 0.32);
   const monsterShadow = getAdventureShadow(assets, 15, 5.5, 0.36);
@@ -7198,9 +7370,14 @@ function renderOpenWorldCanvas() {
 
   for (const t of map.trees) {
     if (t.x < viewLeft || t.x > viewRight || t.y < viewTop || t.y > viewBottom) continue;
-    drawAdventureShadow(ctx, treeShadow, t.x, t.y + 18);
-    const tImg = assets.treeSprites[t.variant % assets.treeSprites.length];
-    ctx.drawImage(tImg, t.x - 28, t.y - 34, 56, 56);
+    if (t.kind === "rock") {
+      drawAdventureShadow(ctx, treeShadow, t.x, t.y + 12);
+      ctx.drawImage(assets.rockSprite, t.x - 25, t.y - 25, 50, 50);
+    } else {
+      drawAdventureShadow(ctx, treeShadow, t.x, t.y + 18);
+      const tImg = assets.treeSprites[t.variant % assets.treeSprites.length];
+      ctx.drawImage(tImg, t.x - 28, t.y - 34, 56, 56);
+    }
   }
 
   if (map.fireflies && !advLite) {
@@ -7258,7 +7435,9 @@ function renderOpenWorldCanvas() {
   ctx.fillRect(mx + 800 / ADV_WORLD_SIZE * mw - 1.5, my + 3, 3, mh - 6);
   ctx.fillRect(mx + 3, my + 840 / ADV_WORLD_SIZE * mh - 1.5, mw - 6, 3);
   ctx.fillStyle = "#0284c7";
-  ctx.fillRect(mx + 3, my + map.riverY / ADV_WORLD_SIZE * mh, mw - 6, 4);
+  ctx.fillRect(mx + 3, my + map.riverY / ADV_WORLD_SIZE * mh, mw - 6, map.riverH / ADV_WORLD_SIZE * mh);
+  ctx.fillStyle = "#b45309";
+  for (const b of map.bridges) ctx.fillRect(mx + b.x / ADV_WORLD_SIZE * mw, my + map.riverY / ADV_WORLD_SIZE * mh, b.w / ADV_WORLD_SIZE * mw, map.riverH / ADV_WORLD_SIZE * mh);
 
   for (const cr of map.crates) {
     ctx.fillStyle = "#facc15";
@@ -7355,7 +7534,7 @@ function renderDexGrid(resetPage = true) {
   const pages = Math.max(1, Math.ceil(filtered.length / DEX_PAGE_SIZE));
   dexPage = Math.min(dexPage, pages - 1);
   const page = filtered.slice(dexPage * DEX_PAGE_SIZE, (dexPage + 1) * DEX_PAGE_SIZE);
-  document.getElementById("dexPageInfo").textContent = (dexPage + 1) + " / " + pages + " 頁 · " + filtered.length + " 張";
+  document.getElementById("dexPageInfo").textContent = dexPage + 1 + " / " + pages + " 頁 · " + filtered.length + " 張";
   document.getElementById("dexPrevPage").disabled = dexPage === 0;
   document.getElementById("dexNextPage").disabled = dexPage + 1 >= pages;
   document.getElementById("dexPageInfoBottom").textContent = document.getElementById("dexPageInfo").textContent;
