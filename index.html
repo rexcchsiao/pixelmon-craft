@@ -2474,6 +2474,12 @@ video {
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
   </style>
+<style>
+.word-clock { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; padding: 3px 7px; border: 1px solid #34d399; border-radius: 8px; color: #a7f3d0; background: #0f2929; line-height: 1.25; }
+.word-clock.word-clock-urgent { border-color: #fb7185; color: #fecdd3; background: #4c1428; }
+#advToastBanner { max-width: 92%; white-space: normal; text-align: center; }
+.word-clock.word-clock-paused { border-color: #94a3b8; color: #cbd5e1; background: #1e293b; }
+</style>
 </head>
 <body class="zhuyin-enabled pb-10">
 
@@ -2697,6 +2703,7 @@ video {
         </div>
 
         <div class="flex items-center gap-3">
+          <span id="battleWordClock" class="word-clock" aria-label="單字剩餘時間">⏱ 30 秒</span>
           <div id="battleHearts" class="text-base sm:text-lg tracking-wider" title="勇者愛心">❤️❤️❤️❤️❤️</div>
           <div class="px-3 py-1 rounded-xl bg-slate-950 border border-amber-400/40 text-amber-300 text-xs sm:text-sm font-black">
             本局賞金 +<span id="battleSessionCoins">0</span> 🪙
@@ -2797,6 +2804,7 @@ video {
           <div class="ps-hud-glass rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 border border-emerald-400/50 flex flex-col items-center gap-1 shadow-xl">
             <div class="flex items-center flex-wrap justify-center gap-1.5 w-full">
               <span id="advQuestCount" class="px-2 py-0.5 rounded-md bg-sky-500/25 border border-sky-400/40 text-sky-200 text-[10px] sm:text-xs font-black">1/10</span>
+              <span id="advWordClock" class="word-clock" aria-label="單字剩餘時間">⏱ 30 秒</span>
               <span id="advRarityBadge" class="px-2 py-0.5 rounded-md bg-amber-500/25 border border-amber-400/50 text-amber-300 text-[10px] sm:text-xs font-black">★★</span>
               <span id="advQuestZh" class="text-base sm:text-xl font-black text-amber-200 leading-relaxed mx-1 drop-shadow">水壩</span>
               <button onclick="event.stopPropagation(); speakAdventureQuestWord();" class="mc-btn bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-black px-2 py-0.5 rounded-lg">
@@ -3083,6 +3091,16 @@ video {
             </div>
             <textarea id="githubSnippetOutput" rows="5" readonly class="w-full p-3 rounded-xl bg-slate-950 border border-amber-500/50 text-xs font-mono text-amber-200"></textarea>
           </div>
+        </div>
+
+        <div class="mc-panel rounded-2xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-base font-black text-emerald-300">⏱ 單字打怪時間限制</h3>
+          <label for="cfgWordTimeInput" class="block text-slate-300 text-xs font-bold">每個單字的作答時間（秒，5–300；預設 30）</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="cfgWordTimeInput" type="number" min="5" max="300" step="1" class="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-300 font-black" />
+            <button onclick="saveWordTimeSettings()" class="mc-btn px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 font-black text-xs">💾 儲存時間設定</button>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">適用於開放世界及其他單字戰鬥模式。完成整個單字才停止計時；超時列為懸賞怪並換下一題，不額外扣血。收服、補給、確認視窗及背景切換不計時。</p>
         </div>
 
         <!-- 2. 神秘寶箱獎勵設定 & 家長密碼修改 -->
@@ -3554,6 +3572,7 @@ function createDefaultState() {var _DEFAULT_WORLDS$;
       sound: true,
       parentPin: "1234",
       chestGoal: 10,
+      wordTimeLimit: 30,
       voucherTemplates: [
       "🎮 獎勵券：週末可額外玩 20 分鐘遊戲",
       "🍦 獎勵券：自選今天飯後點心或冰棒一支",
@@ -3581,6 +3600,104 @@ let advSession = null;
 let advRafId = null;
 let advLastTime = 0;
 let advToastTimer = null;
+
+// One monotonic clock shared by the two challenge modes, not a physics timer.
+// Only the displayed second / status changes the DOM. No idle interval.
+let wordClock = null;
+let wordClockInterval = null;
+function configuredWordSeconds() {
+  const raw = Number(state.settings.wordTimeLimit);
+  return Number.isFinite(raw) && raw > 0 ? Math.max(5, Math.min(300, Math.round(raw))) : 30;
+}
+function wordClockModalOpen() {
+  return !document.getElementById("customModalBackdrop").classList.contains("hidden");
+}
+function wordClockOwnerActive(c) {
+  return c.mode === "adventure" ? currentTab === "adventure" && advSession === c.owner && !c.owner.inCapture && !c.owner.questTransition : currentTab === "battle" && battleSession === c.owner && !c.owner.locked;
+}
+function renderWordClock(c, paused, label) {
+  const seconds = Math.ceil(c.remaining / 1000);
+  const text = label || (paused ? "⏸ " : "⏱ ") + seconds + " 秒";
+  if (c.lastText !== text) { c.el.textContent = text; c.lastText = text; }
+  const urgent = !paused && seconds <= 5;
+  if (c.lastUrgent !== urgent) { c.el.classList.toggle("word-clock-urgent", urgent); c.lastUrgent = urgent; }
+  if (c.lastPaused !== paused) { c.el.classList.toggle("word-clock-paused", paused); c.lastPaused = paused; }
+}
+function clearWordClockInterval() {
+  if (wordClockInterval !== null) { clearInterval(wordClockInterval); wordClockInterval = null; }
+}
+function stopWordClock(label) {
+  const c = wordClock;
+  wordClock = null;
+  clearWordClockInterval();
+  if (c && label) renderWordClock(c, true, label);
+}
+function startWordClock(mode, owner) {
+  stopWordClock();
+  wordClock = { mode, owner, remaining: configuredWordSeconds() * 1000, runningSince: null,
+    el: document.getElementById(mode === "adventure" ? "advWordClock" : "battleWordClock") };
+  syncWordClock();
+}
+function syncWordClock() {
+  const c = wordClock;
+  if (!c) return;
+  if (!wordClockOwnerActive(c)) { stopWordClock(); return; }
+  const now = performance.now();
+  const paused = document.hidden || wordClockModalOpen();
+  if (c.runningSince !== null) c.remaining = Math.max(0, c.remaining - Math.max(0, now - c.runningSince));
+  c.runningSince = paused ? null : now;
+  if (paused) clearWordClockInterval();
+  renderWordClock(c, paused);
+  if (!paused && c.remaining <= 0) {
+    stopWordClock("⌛ 時間到");
+    if (c.mode === "adventure") expireAdventureWord(c.owner);
+    else expireBattleWord(c.owner);
+    return;
+  }
+  if (!paused && wordClockInterval === null) wordClockInterval = setInterval(syncWordClock, 200);
+}
+function wordClockAllows(owner) {
+  const c = wordClock;
+  if (!c || c.owner !== owner || !wordClockOwnerActive(c) || document.hidden || wordClockModalOpen()) return false;
+  // Check the exact deadline before accepting a hit, not just the last HUD tick.
+  syncWordClock();
+  return wordClock === c && c.remaining > 0;
+}
+function markTimedOutWord(wd) {
+  const key = wd.en.toLowerCase(), prev = getWordProgress(wd);
+  state.wordProgress[key] = Object.assign({}, prev, { seen: prev.seen + 1, bounty: true });
+  saveState();
+  updateHud();
+}
+function expireAdventureWord(owner) {
+  if (advSession !== owner || owner.inCapture || owner.questTransition) return;
+  const wd = getCurrentQuestWordObj();
+  if (!wd) return;
+  owner.escapedCount++;
+  owner.timedOutCount = (owner.timedOutCount || 0) + 1;
+  markTimedOutWord(wd);
+  owner.qIndex++;
+  setupCurrentQuestWord(true);
+  if (advSession === owner) showAdvToast(`⌛ 時間到！「${wd.en}」已列為懸賞怪，挑戰下一個單字！`, 3600);
+}
+function expireBattleWord(owner) {
+  if (battleSession !== owner || owner.locked) return;
+  const wd = getCurrentBattleWord();
+  if (!wd) return;
+  owner.locked = true;
+  owner.combo = 0;
+  owner.timedOutCount = (owner.timedOutCount || 0) + 1;
+  markTimedOutWord(wd);
+  renderBattleWordHeader();
+  showBattleFeedback(false, `⌛ 時間到！「${wd.en}（${wd.zh}）」已列為懸賞怪，下一題加油！`);
+  const index = owner.index;
+  setTimeout(() => {
+    if (battleSession !== owner || currentTab !== "battle" || owner.index !== index) return;
+    owner.index++;
+    setupBattleMonster();
+  }, 1350);
+}
+document.addEventListener("visibilitychange", syncWordClock);
 
 function loadState() {
   const base = createDefaultState();
@@ -3766,10 +3883,12 @@ function showModal(title, bodyText, buttons = [{ label: "知道了", primary: tr
     actEl.appendChild(b);
   });
   document.getElementById("customModalBackdrop").classList.remove("hidden");
+  syncWordClock();
 }
 
 function closeModal() {
   document.getElementById("customModalBackdrop").classList.add("hidden");
+  syncWordClock();
 }
 
 /* =========================================================================
@@ -4169,6 +4288,10 @@ function splitWordIntoSyllableChunks(en) {
  * ========================================================================= */
 function switchTab(tabName) {
   playSfx("click");
+  if (currentTab !== tabName) {
+    stopWordClock();
+    if (currentTab === "battle") battleSession = null;
+  }
   if (currentTab === "adventure" && tabName !== "adventure") {
     stopAdventureLoop();
     releaseAdventureSurface();
@@ -4545,6 +4668,7 @@ function getCurrentBattleWord() {
 }
 
 function setupBattleMonster() {
+  stopWordClock();
   const wd = getCurrentBattleWord();
   if (!wd) {
     finishBattleSession(true);
@@ -4574,7 +4698,9 @@ function setupBattleMonster() {
   document.getElementById("battleHintText").textContent = "";
   renderBattleWordHeader();
   renderBattleStageUI();
-  setTimeout(() => speakEnglishWord(wd.en, 0.88), 220);
+  const owner = battleSession, index = owner.index;
+  startWordClock("battle", owner);
+  setTimeout(() => { if (battleSession === owner && owner.index === index && !owner.locked) speakEnglishWord(wd.en, 0.88); }, 220);
 }
 
 function renderBattleWordHeader() {
@@ -4664,7 +4790,7 @@ function renderStage1UI(wd, area) {
 }
 
 window.handleStage1Choice = function (encodedEn) {
-  if (!battleSession || battleSession.locked) return;
+  if (!battleSession || battleSession.locked || !wordClockAllows(battleSession)) return;
   const wd = getCurrentBattleWord();
   const chosen = decodeURIComponent(encodedEn).toLowerCase();
   if (chosen === wd.en.toLowerCase()) {
@@ -4725,7 +4851,7 @@ function renderStage2SyllableUI(wd, area) {
   };
 
   window.pickStage2Chunk = (id) => {
-    if (battleSession.locked) return;
+    if (!battleSession || battleSession.locked) return;
     const found = stage2Bank.find((x) => x.id === id);
     if (!found) return;
     playSfx("click");
@@ -4733,18 +4859,19 @@ function renderStage2SyllableUI(wd, area) {
     drawStage2();
   };
   window.removeStage2Chunk = (idx) => {
-    if (battleSession.locked) return;
+    if (!battleSession || battleSession.locked) return;
     playSfx("click");
     stage2Picked.splice(idx, 1);
     drawStage2();
   };
   window.clearStage2Chunks = () => {
+    if (!battleSession || battleSession.locked) return;
     playSfx("click");
     stage2Picked = [];
     drawStage2();
   };
   window.submitStage2Chunks = () => {
-    if (battleSession.locked) return;
+    if (!battleSession || battleSession.locked || !wordClockAllows(battleSession)) return;
     const assembled = stage2Picked.map((x) => x.text).join("");
     if (assembled.toLowerCase() === wd.en.toLowerCase()) {
       playSfx("hit");
@@ -4819,7 +4946,7 @@ function renderStage3TwinUI(wd, area) {var _candidates$Math$floo;
 }
 
 window.handleStage3Choice = function (picked, answerChar) {
-  if (!battleSession || battleSession.locked) return;
+  if (!battleSession || battleSession.locked || !wordClockAllows(battleSession)) return;
   const wd = getCurrentBattleWord();
   if (picked.toLowerCase() === answerChar.toLowerCase()) {
     playSfx("hit");
@@ -4955,6 +5082,7 @@ function renderStage4SpellUI(wd, area) {
   };
 
   window.clearSpellKeys = () => {
+    if (!battleSession || battleSession.locked) return;
     playSfx("click");
     spellTypedChars = Array.from(target).map((ch, i) => {
       if (!/[a-zA-Z]/.test(ch)) return ch;
@@ -4964,7 +5092,7 @@ function renderStage4SpellUI(wd, area) {
   };
 
   window.submitStage4Spell = () => {
-    if (!battleSession || battleSession.locked || battleSession.stage !== 4) return;
+    if (!battleSession || battleSession.locked || battleSession.stage !== 4 || !wordClockAllows(battleSession)) return;
     const guess = spellTypedChars.join("").toLowerCase();
     const ans = target.toLowerCase();
     if (guess === ans) {
@@ -5014,11 +5142,15 @@ function onBattleMistake(wd, msg) {
 
   if (battleSession.hp <= 0) {
     battleSession.locked = true;
-    setTimeout(() => finishBattleSession(false), 1100);
+    stopWordClock("戰鬥結束");
+    const owner = battleSession;
+    setTimeout(() => { if (battleSession === owner && currentTab === "battle") finishBattleSession(false); }, 1100);
   }
 }
 
 function onMonsterDefeated(wd) {var _ORE_DEFS$find;
+  if (!battleSession || battleSession.locked) return;
+  stopWordClock("✓ 完成");
   battleSession.locked = true;
   battleSession.monsterHp = 0;
   battleSession.combo++;
@@ -5072,8 +5204,10 @@ function onMonsterDefeated(wd) {var _ORE_DEFS$find;
   saveState();
   updateHud();
 
+  const owner = battleSession, index = owner.index;
   setTimeout(() => {
-    battleSession.index++;
+    if (battleSession !== owner || currentTab !== "battle" || owner.index !== index) return;
+    owner.index++;
     setupBattleMonster();
   }, 1350);
 }
@@ -5090,12 +5224,14 @@ function showBattleFeedback(isGood, text) {
 }
 
 function finishBattleSession(clearedAll) {
+  stopWordClock("戰鬥結束");
+  const timedOut = battleSession ? (battleSession.timedOutCount || 0) : 0;
   const earned = (battleSession === null || battleSession === void 0 ? void 0 : battleSession.sessionCoins) || 0;
   const doneCount = (battleSession === null || battleSession === void 0 ? void 0 : battleSession.index) || 0;
   battleSession = null;
   showModal(
     clearedAll ? "🏆 冒險大成功！" : "🛡️ 勇者先回營地休整",
-    `本次共挑戰 ${doneCount} 隻單字怪，累積獲得 +${earned} 🪙 金幣與礦石戰利品！\n快去「閃卡圖鑑」看看進化了哪些卡片，或到「合成與裝備」打造更強神兵吧！`,
+    `本次共挑戰 ${doneCount} 隻單字怪，累積獲得 +${earned} 🪙 金幣與礦石戰利品！\n⌛ 超時未完成：${timedOut} 題\n快去「閃卡圖鑑」看看進化了哪些卡片，或到「合成與裝備」打造更強神兵吧！`,
     [{ label: "回到冒險營地", primary: true, onClick: () => {closeModal();switchTab("home");} }]
   );
 }
@@ -5114,6 +5250,7 @@ window.confirmExitBattle = function () {
 const ADV_CHUNK_SIZE = 640;
 const ADV_CHUNK_PAD = 320;
 const ADV_MONSTER_TARGET = 20;
+const ADV_CHEST_CHUNK_CHANCE = 0.35; // At most one field chest per chunk.
 const ADV_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const ADV_CAMP_X = 800,ADV_CAMP_Y = 840;
 const ADV_OPENED_BITS = 524288; // 64 KiB, bounded session-only chest ledger.
@@ -5159,12 +5296,20 @@ function adventureChunkGeometry(map, cx, cy) {
 function adventureWaterBlocked(chunk, x, y) {
   return chunk.riverY !== null && y > chunk.riverY - 12 && y < chunk.riverY + chunk.riverH + 12 && Math.abs(x - chunk.bridgeX) > 54;
 }
+// Chest hashes use additive coordinate mixing rather than the terrain XOR,
+// avoiding systematic aliasing of opposite signed coordinates in the ledger.
+function advChestHash(seed, x, y, salt) {
+  let h = (seed + Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(salt, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  return (h ^ (h >>> 16)) >>> 0;
+}
 function adventureOpenedChest(map, cx, cy, slot, mark) {
   // Bloom ledger: no forgotten opened chests, fixed memory; rare false positives
   // are preferable to unlimited history or farming an unloaded chest.
   let found = true;
   for (let i = 0; i < 4; i++) {
-    const bit = advHash(map.seed, cx, cy, 100 + slot * 4 + i) % ADV_OPENED_BITS;
+    const bit = advChestHash(map.seed, cx, cy, 100 + slot * 4 + i) % ADV_OPENED_BITS;
     const byte = bit >>> 3,mask = 1 << (bit & 7);
     if (!(map.openedChests[byte] & mask)) found = false;
     if (mark) map.openedChests[byte] |= mask;
@@ -5210,6 +5355,10 @@ function buildAdventureChunk(map, cx, cy) {
       chunk.crates.push({ x, y, slot, cx, cy });break;
     }
   }
+  // Independent seeded roll; keep terrain RNG and candidate coordinates stable.
+  // Choose the eligible chest BEFORE applying the opened ledger so revisits cannot spawn a substitute.
+  if (advChestHash(map.seed, cx, cy, 47) / 4294967296 < ADV_CHEST_CHUNK_CHANCE) chunk.crates = chunk.crates.slice(0, 1);
+  else chunk.crates = [];
   chunk.crates = chunk.crates.filter((cr) => !adventureOpenedChest(map, cx, cy, cr.slot, false));
   for (let i = 0; i < 5; i++) chunk.fireflies.push({ x: chunk.x + random() * ADV_CHUNK_SIZE, y: chunk.y + random() * ADV_CHUNK_SIZE, phase: random() * Math.PI * 2, speed: 12 + random() * 18 });
   return chunk;
@@ -5266,6 +5415,26 @@ const advKeysDown = new Set();
 let advJoystickPointerId = null;
 let captureRingRafId = null;
 
+// All world labels rise at the same speed. Allocate a free vertical lane once,
+// including simultaneous loot, attack and level-up labels. Keep work bounded.
+function pushAdventureFloatText(ft) {
+  if (!advSession || !ft.text) return;
+  const texts = advSession.floatTexts;
+  if (texts.length >= 16) texts.shift();
+  ft.width = Math.max(24, ft.text.length * 15 + 8);
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for (const other of texts) {
+      const width = other.width || Math.max(24, other.text.length * 15 + 8);
+      if (Math.abs(ft.x - other.x) < (ft.width + width) / 2 && Math.abs(ft.y - other.y) < 22) {
+        ft.y = other.y - 24;
+        moved = true;
+      }
+    }
+  }
+  texts.push(ft);
+}
 function showAdvToast(msg, duration = 2300) {
   const el = document.getElementById("advToastBanner");
   if (!el) return;
@@ -5813,11 +5982,13 @@ function getCurrentQuestWordObj() {
 }
 
 function setupCurrentQuestWord(announce = false) {
+  stopWordClock();
   const wd = getCurrentQuestWordObj();
   if (!wd) {
     finishOpenWorldAdventure();
     return;
   }
+  advSession.questTransition = false;
   advSession.letterIdx = 0;
   advSession.hadMistakeOnWord = false;
   advSession.usedRadarOnWord = false;
@@ -5831,9 +6002,11 @@ function setupCurrentQuestWord(announce = false) {
 
   spawnMonstersForCurrentQuest();
   updateAdventureHud();
+  startWordClock("adventure", advSession);
   if (announce) {
     showAdvToast(`🎯 任務：依序擊破「${wd.zh}」的字母怪！`);
-    setTimeout(() => speakEnglishWord(wd.en, 0.88), 250);
+    const owner = advSession, index = owner.qIndex;
+    setTimeout(() => { if (advSession === owner && owner.qIndex === index && !owner.inCapture && !owner.questTransition) speakEnglishWord(wd.en, 0.88); }, 250);
   }
 }
 
@@ -6092,7 +6265,7 @@ window.useAdventurePotion = function () {
   hero.hp = Math.min(hero.maxHp, hero.hp + 2);
   saveState();
   updateAdventureHud();
-  advSession.floatTexts.push({ x: hero.x, y: hero.y - 32, text: "+2 ❤️ 補血！", color: "#4ade80", life: 1.0 });
+  pushAdventureFloatText({ x: hero.x, y: hero.y - 32, text: "+2 ❤️ 補血！", color: "#4ade80", life: 1.0 });
 };
 
 function findTargetMonsterInAttackCone() {
@@ -6126,7 +6299,7 @@ function findTargetMonsterInAttackCone() {
 }
 
 function triggerAdventureSwordAttack() {
-  if (!advSession || advSession.inCapture) return;
+  if (!advSession || advSession.inCapture || advSession.questTransition || !wordClockAllows(advSession)) return;
   const hero = advSession.hero;
   if (hero.swingTimer > 0.12) return;
 
@@ -6162,7 +6335,7 @@ function triggerAdventureSwordAttack() {
     advSession.shakeTimer = 0.15;
     spawnBurstParticles(targetM.x, targetM.y, targetM.color, 18);
     spawnBurstParticles(targetM.x, targetM.y, "#fde047", 8);
-    advSession.floatTexts.push({
+    pushAdventureFloatText({
       x: targetM.x,
       y: targetM.y - 26,
       text: `⚡ ${targetM.letter}!`,
@@ -6199,7 +6372,7 @@ function triggerAdventureSwordAttack() {
         if (isWalkablePoint(hero.x, ny, advSession.map)) hero.y = ny;
       }
 
-      advSession.floatTexts.push({
+      pushAdventureFloatText({
         x: hero.x,
         y: hero.y - 30,
         text: `-1 ❤️ (這是 ${targetM.letter}！)`,
@@ -6293,7 +6466,7 @@ function gainSurvivorRunExp(amount) {
       if (!advSession.buffList.includes("🌟捕獲加持")) advSession.buffList.push("🌟捕獲加持");
       buffTitle = `🌟 升上 Lv.${lv}！獲得【馴龍大師祝福】收服率提升 ＆ +1❤️！`;
     }
-    advSession.floatTexts.push({
+    pushAdventureFloatText({
       x: advSession.hero.x,
       y: advSession.hero.y - 38,
       text: `🎉 LEVEL UP! Lv.${lv}`,
@@ -6326,6 +6499,10 @@ function spawnBurstParticles(x, y, color, count = 14) {
 }
 
 function handleHeroFaintedOnMap(wd) {
+  if (!advSession || advSession.questTransition) return;
+  advSession.questTransition = true;
+  stopWordClock("休整中");
+  clearAdventureMovementKeys();
   playSfx("hurt");
   const key = wd.en.toLowerCase();
   const prev = getWordProgress(wd);
@@ -6360,6 +6537,7 @@ function pickBestDefaultBall() {
 }
 
 function openPokeballCaptureEncounter(wd) {
+  stopWordClock("✓ 完成");
   clearAdventureMovementKeys();
   advSession.inCapture = true;
   advSession.throwingBall = false;
@@ -6657,12 +6835,13 @@ window.advanceToNextAdventureQuest = function () {
 };
 
 function finishOpenWorldAdventure() {
+  stopWordClock("冒險結束");
   const s = advSession;
   stopAdventureLoop();
   advSession = null;
   showModal(
     "🏁 開放世界狩獵結算！",
-    `本次狩獵完成！\n🎯 成功收服神獸卡：${(s === null || s === void 0 ? void 0 : s.capturedCount) || 0} 隻\n💨 掙脫逃走（懸賞怪）：${(s === null || s === void 0 ? void 0 : s.escapedCount) || 0} 隻\n🪙 冒險獲得金幣：+${(s === null || s === void 0 ? void 0 : s.earnedCoins) || 0}\n🔴 野外撿到精靈球：+${(s === null || s === void 0 ? void 0 : s.earnedBalls) || 0} 顆\n\n快去「閃卡圖鑑」欣賞新收服的卡片，或到「合成與裝備」買球與升級吧！`,
+    `本次狩獵完成！\n🎯 成功收服神獸卡：${(s === null || s === void 0 ? void 0 : s.capturedCount) || 0} 隻\n💨 掙脫逃走（懸賞怪）：${(s === null || s === void 0 ? void 0 : s.escapedCount) || 0} 隻（含超時）\n⌛ 超時未完成：${s ? (s.timedOutCount || 0) : 0} 題\n🪙 冒險獲得金幣：+${(s === null || s === void 0 ? void 0 : s.earnedCoins) || 0}\n🔴 野外撿到精靈球：+${(s === null || s === void 0 ? void 0 : s.earnedBalls) || 0} 顆\n\n快去「閃卡圖鑑」欣賞新收服的卡片，或到「合成與裝備」買球與升級吧！`,
     [{ label: "回到冒險營地", primary: true, onClick: () => {closeModal();switchTab("home");} }]
   );
 }
@@ -6704,6 +6883,7 @@ window.openQuickSupplyModal = function (fromCapture = false) {
         <button onclick="closeModal()" class="mc-btn px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-black">完成</button>
       `;
   modal.classList.remove("hidden");
+  syncWordClock();
 };
 
 window.buySupplyItemInModal = function (itemId, price, fromCapture) {
@@ -6891,7 +7071,7 @@ function adventureGameLoop(now) {
   if (!advSession || currentTab !== "adventure") return;
   if (advResizePending) {resizeAdventureCanvas();advResizePending = false;}
   // Capture overlay covers the whole scene: freeze the world instead of repainting it.
-  if (advSession.inCapture || document.hidden) {
+  if (advSession.inCapture || advSession.questTransition || document.hidden || wordClockModalOpen()) {
     if (!document.hidden && !advFrozen) {renderOpenWorldCanvas();advFrozen = true;}
     advLastTime = now;
     advNextFrame = 0;
@@ -6913,7 +7093,7 @@ function adventureGameLoop(now) {
   let remaining = Math.min(0.1, Math.max(0, (now - advLastTime) / 1000));
   advLastTime = now;
   // Small bounded physics steps keep collision and movement stable at 30 FPS.
-  while (remaining > 0.0001 && advSession && !advSession.inCapture) {
+  while (remaining > 0.0001 && advSession && !advSession.inCapture && !advSession.questTransition) {
     const dt = Math.min(remaining, 1 / 30);
     updateOpenWorldPhysics(dt);
     remaining -= dt;
@@ -7080,7 +7260,7 @@ function collectFieldLoot(d) {
   }
   saveState();
   updateHud();
-  advSession.floatTexts.push({ x: advSession.hero.x, y: advSession.hero.y - 26, text: label, color: "#4ade80", life: 0.9 });
+  pushAdventureFloatText({ x: advSession.hero.x, y: advSession.hero.y - 26, text: label, color: "#4ade80", life: 1.6 });
 }
 
 // Texture cache is independent of metadata. Only visible tiles plus a small
@@ -7912,6 +8092,7 @@ function renderParentTab() {
   ).join("");
 
   document.getElementById("cfgChestGoalInput").value = state.settings.chestGoal || 10;
+  document.getElementById("cfgWordTimeInput").value = configuredWordSeconds();
   document.getElementById("cfgVouchersTextarea").value = (state.settings.voucherTemplates || []).join("\n");
   updateTransferSavedBadge();
 }
@@ -8035,6 +8216,19 @@ window.generateGithubSourceSnippet = function () {
   }
   playSfx("click");
   showModal("已產生 GitHub 原始碼片段", "程式碼已顯示在下方並嘗試複製到剪貼簿，貼回 index.html 的 DEFAULT_WORLDS 區塊後 commit 即可永久更新！");
+};
+
+window.saveWordTimeSettings = function () {
+  if (!parentUnlocked) return;
+  const input = document.getElementById("cfgWordTimeInput");
+  const value = Number(input.value);
+  if (!Number.isFinite(value) || Math.floor(value) !== value || value < 5 || value > 300) {
+    showModal("時間設定錯誤", "請輸入 5 至 300 的整數秒數。");
+    return;
+  }
+  state.settings.wordTimeLimit = value;
+  saveState();
+  showModal("已儲存", `每個單字的時間限制已設定為 ${value} 秒，下次挑戰生效！`);
 };
 
 window.saveRewardSettings = function () {
