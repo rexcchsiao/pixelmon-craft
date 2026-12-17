@@ -2333,6 +2333,17 @@ video {
       image-rendering: -webkit-optimize-contrast;
       image-rendering: pixelated;
     }
+    /* Native gesture arbitration must be disabled BEFORE pointerdown on game controls.
+       Global touch-action: manipulation permits panning and causes pointercancel
+       in Chromium / Samsung Internet. Leave the rest of the page scrollable. */
+    #advJoystickZone, #advJoystickZone *, #btnAdvAttack, #btnAdvAttack * {
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #advJoystickBase, #advJoystickBase *, #btnAdvAttack * { pointer-events: none; }
+    #advJoystickKnob { transition: none; }
     .adv-lite .ps-hud-glass, .adv-lite #advJoystickBase, .adv-lite #advCaptureOverlay,
     body.adv-lite-active > header, body.adv-lite-active #customModalBackdrop {
       -webkit-backdrop-filter: none !important;
@@ -3739,6 +3750,7 @@ function escapeHtml(s) {
 }
 
 function showModal(title, bodyText, buttons = [{ label: "知道了", primary: true, onClick: closeModal }]) {
+  if (advSession && currentTab === "adventure") clearAdventureMovementKeys();
   document.getElementById("customModalTitle").textContent = title;
   document.getElementById("customModalBody").textContent = bodyText;
   const actEl = document.getElementById("customModalActions");
@@ -5597,13 +5609,22 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
-function clearAdventureMovementKeys() {
-  advKeysDown.clear();
-  advJoystickPointerId = null;
+function resetAdventureJoystick() {
+  const pointerId = advJoystickPointerId;
+  advJoystickPointerId = null; // Clear ownership before releasing capture.
   advKeyboardKnobX = advKeyboardKnobY = NaN;
-  if (advSession) {advSession.joyVec.x = 0;advSession.joyVec.y = 0;}
+  if (advSession) { advSession.joyVec.x = 0; advSession.joyVec.y = 0; }
   const knob = document.getElementById("advJoystickKnob");
   if (knob) knob.style.transform = "translate(0px, 0px)";
+  const zone = document.getElementById("advJoystickZone");
+  if (pointerId !== null && zone && zone.releasePointerCapture) {
+    try { zone.releasePointerCapture(pointerId); } catch (err) {}
+  }
+}
+
+function clearAdventureMovementKeys() {
+  advKeysDown.clear();
+  resetAdventureJoystick();
 }
 
 function focusAdventureCanvas() {
@@ -6655,6 +6676,7 @@ window.confirmExitAdventure = function () {
 
 /* ---------------- 補給商店彈窗 ---------------- */
 window.openQuickSupplyModal = function (fromCapture = false) {
+  if (advSession) clearAdventureMovementKeys();
   playSfx("click");
   const modal = document.getElementById("customModalBackdrop");
   document.getElementById("customModalTitle").textContent = `🛒 冒險補給站（現有金幣：${state.coins} 🪙）`;
@@ -6725,53 +6747,68 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
     advSession.joyVec.x = dx / maxR;advSession.joyVec.y = dy / maxR;
   };
 
-  const resetKnob = () => {
-    advJoystickPointerId = null;
-    joystickRect = null;
-    if (knob) knob.style.transform = "translate(0px, 0px)";
-    if (advSession) {advSession.joyVec.x = 0;advSession.joyVec.y = 0;}
-    advKeyboardKnobX = advKeyboardKnobY = NaN;
-  };
+  const controlsAvailable = () => currentTab === "adventure" && advSession &&
+    !advSession.inCapture && !document.hidden &&
+    document.getElementById("customModalBackdrop").classList.contains("hidden");
+  const preventGesture = (e) => { if (e.cancelable) e.preventDefault(); };
+  // The old Safari shim still emits pointer events. Touch handlers below only
+  // suppress native browser gestures; they never update movement or attack.
+  [zone, atkBtn].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("touchstart", preventGesture, { passive: false });
+    el.addEventListener("touchmove", preventGesture, { passive: false });
+    el.addEventListener("contextmenu", (e) => { preventGesture(e); e.stopPropagation(); });
+    el.addEventListener("click", (e) => { e.stopPropagation(); });
+  });
 
   if (zone) {
     zone.addEventListener("pointerdown", (e) => {
-      if (!advSession || advSession.inCapture) return;
-      e.preventDefault();
+      if (!controlsAvailable() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      preventGesture(e);
       e.stopPropagation();
-      focusAdventureCanvas();
+      // Another finger (e.g. on Attack) cannot take ownership of the stick.
+      if (advJoystickPointerId !== null) return;
+      if (e.pointerType === "mouse") focusAdventureCanvas();
       advJoystickPointerId = e.pointerId;
       joystickRect = zone.getBoundingClientRect();
-      try {if (zone.setPointerCapture) zone.setPointerCapture(e.pointerId);} catch (err) {}
+      try { if (zone.setPointerCapture) zone.setPointerCapture(e.pointerId); } catch (err) {}
       updateKnob(e.clientX, e.clientY);
-    });
-    zone.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== advJoystickPointerId) return;
-      e.preventDefault();
+    }, { passive: false });
+
+    // Document-level tracking also covers engines where capture is unavailable
+    // or lost while a finger is still down. Do not rely on repeated move events.
+    document.addEventListener("pointermove", (e) => {
+      if (advJoystickPointerId === null || e.pointerId !== advJoystickPointerId) return;
+      if (!controlsAvailable() || (e.pointerType === "mouse" && e.buttons === 0)) {
+        resetAdventureJoystick(); return;
+      }
+      preventGesture(e);
       updateKnob(e.clientX, e.clientY);
-    });
-    zone.addEventListener("pointerup", (e) => {
-      if (e.pointerId === advJoystickPointerId) resetKnob();
-    });
-    zone.addEventListener("pointercancel", (e) => {
-      if (e.pointerId === advJoystickPointerId) resetKnob();
-    });
-    zone.addEventListener("lostpointercapture", (e) => {
-      if (e.pointerId === advJoystickPointerId) resetKnob();
-    });
+    }, { passive: false, capture: true });
+    const endPointer = (e) => {
+      if (advJoystickPointerId !== null && e.pointerId === advJoystickPointerId) resetAdventureJoystick();
+    };
+    document.addEventListener("pointerup", endPointer, true);
+    document.addEventListener("pointercancel", endPointer, true);
+    document.addEventListener("pointerout", (e) => {
+      if (e.pointerId === advJoystickPointerId && e.pointerType === "mouse" && !e.relatedTarget &&
+          (!zone.hasPointerCapture || !zone.hasPointerCapture(e.pointerId))) resetAdventureJoystick();
+    }, true);
   }
 
   if (atkBtn) {
     atkBtn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
+      if (!controlsAvailable() || (e.pointerType === "mouse" && e.button !== 0)) return;
+      preventGesture(e);
       e.stopPropagation();
-      focusAdventureCanvas();
+      if (e.pointerType === "mouse") focusAdventureCanvas();
       triggerAdventureSwordAttack();
-    });
+    }, { passive: false });
   }
 
-  window.addEventListener("resize", () => {joystickRect = null;});
+  window.addEventListener("resize", () => { joystickRect = null; });
+  window.addEventListener("pagehide", clearAdventureMovementKeys);
   window.addEventListener("blur", () => {
-    resetKnob();
     clearAdventureMovementKeys();
     updateAdventureFocusBanner();
   });
