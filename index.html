@@ -5830,10 +5830,12 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
+var evCampControls = null;
 function resetAdventureJoystick() {
   const pointerId = advJoystickPointerId;
   advJoystickPointerId = null; // Clear ownership before releasing capture.
   advKeyboardKnobX = advKeyboardKnobY = NaN;
+  if (evCampControls) { evCampControls.joyVec.x = 0; evCampControls.joyVec.y = 0; }
   if (advSession) { advSession.joyVec.x = 0; advSession.joyVec.y = 0; }
   const knob = document.getElementById("advJoystickKnob");
   if (knob) knob.style.transform = "translate(0px, 0px)";
@@ -6967,11 +6969,12 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
 
   let joystickRect = null;
   const updateKnob = (clientX, clientY) => {
-    if (!zone || !knob || !advSession) return;
+    const owner = evCampControls || advSession;
+    if (!zone || !knob || !owner) return;
     const rect = joystickRect || (joystickRect = zone.getBoundingClientRect());
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const maxR = 42;
+    const maxR = Math.max(24, (zone.querySelector("#advJoystickBase").clientWidth - knob.clientWidth) / 2);
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
@@ -6980,10 +6983,11 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       dy = dy / dist * maxR;
     }
     knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    advSession.joyVec.x = dx / maxR; advSession.joyVec.y = dy / maxR;
+    owner.joyVec.x = dx / maxR; owner.joyVec.y = dy / maxR;
+    if (evCampControls) evCampControls.wake();
   };
 
-  const controlsAvailable = () => currentTab === "adventure" && advSession &&
+  const controlsAvailable = () => (evCampControls && !document.hidden) || currentTab === "adventure" && advSession &&
     !advSession.inCapture && !document.hidden &&
     document.getElementById("customModalBackdrop").classList.contains("hidden");
   const preventGesture = (e) => { if (e.cancelable) e.preventDefault(); };
@@ -7004,7 +7008,7 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       e.stopPropagation();
       // Another finger (e.g. on Attack) cannot take ownership of the stick.
       if (advJoystickPointerId !== null) return;
-      if (e.pointerType === "mouse") focusAdventureCanvas();
+      if (e.pointerType === "mouse" && !evCampControls) focusAdventureCanvas();
       advJoystickPointerId = e.pointerId;
       joystickRect = zone.getBoundingClientRect();
       try { if (zone.setPointerCapture) zone.setPointerCapture(e.pointerId); } catch (err) {}
@@ -7039,8 +7043,8 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       if (!controlsAvailable() || (e.pointerType === "mouse" && e.button !== 0)) return;
       preventGesture(e);
       e.stopPropagation();
-      if (e.pointerType === "mouse") focusAdventureCanvas();
-      triggerAdventureSwordAttack();
+      if (e.pointerType === "mouse" && !evCampControls) focusAdventureCanvas();
+      if (evCampControls) evCampControls.act(); else triggerAdventureSwordAttack();
     }, { passive: false });
   }
 
@@ -7162,13 +7166,9 @@ function adventureGameLoop(now) {
   advRafId = requestAnimationFrame(adventureGameLoop);
 }
 
-function updateOpenWorldPhysics(dt) {
-  const hero = advSession.hero;
-  const map = advSession.map;
-  const stats = getHeroAdventureStats();
-
-  let ix = advSession.joyVec.x || 0;
-  let iy = advSession.joyVec.y || 0;
+function readAdventureMovement(owner) {
+  let ix = owner.joyVec.x || 0;
+  let iy = owner.joyVec.y || 0;
   if (advKeysDown.has("KeyA") || advKeysDown.has("ArrowLeft")) ix -= 1;
   if (advKeysDown.has("KeyD") || advKeysDown.has("ArrowRight")) ix += 1;
   if (advKeysDown.has("KeyW") || advKeysDown.has("ArrowUp")) iy -= 1;
@@ -7184,6 +7184,16 @@ function updateOpenWorldPhysics(dt) {
     }
   }
 
+  return {x:ix,y:iy};
+}
+
+function updateOpenWorldPhysics(dt) {
+  const hero = advSession.hero;
+  const map = advSession.map;
+  const stats = getHeroAdventureStats();
+
+  const input = readAdventureMovement(advSession);
+  const ix = input.x, iy = input.y;
   const mag = Math.hypot(ix, iy);
   hero.isMoving = mag > 0.06;
   if (hero.isMoving) {
@@ -8571,7 +8581,46 @@ window.evSetUi=function(v){if(['auto','normal','large','xl'].indexOf(v)<0)v='aut
 function evStory(){var l=evData(),id='world:'+getCurrentWorld().id;return l.campaign[id]||(l.campaign[id]={done:{},boss:[],cleared:{},rewarded:false});}
 function evStoryRecord(o,w,result){if(['R','G','H','I'].indexOf(result)<0)return;var st=evStory(),k=evKey(w);if(!k)return;st.done[k]=true;if(o.evBoss&&st.boss.indexOf(k)>=0){st.cleared[k]=true;if(st.boss.every(function(x){return st.cleared[x];})&&!st.rewarded){st.rewarded=true;state.coins+=20;}}}
 window.evBoss=function(){var st=evStory(),pool=evQueue(getFilteredWordPool(),100000,false),keys=pool.map(evKey),practiced=pool.filter(function(w){return st.done[evKey(w)];});if(!pool.length||practiced.length<Math.min(5,pool.length)){showModal('記憶頭目','先完成目前範圍內 '+Math.min(5,pool.length)+' 個不同單字。');return;}if(st.rewarded){showModal('記憶頭目','本章已完成！');return;}if(!st.boss.length)st.boss=practiced.slice(0,5).map(evKey);if(st.boss.some(function(k){return keys.indexOf(k)<0;})){showModal('記憶頭目','請恢復原本題庫範圍再挑戰。');return;}var q=st.boss.filter(function(k){return !st.cleared[k];}).map(function(k){return pool.filter(function(w){return evKey(w)===k;})[0];});if(!q.length)return;battleSession={mode:'recall',queue:q,index:0,hp:5,maxHp:5,combo:0,sessionCoins:0,stage:4,locked:false,evBoss:true};saveState();switchTab('battle');setupBattleMonster();};
-window.evCamp=function(){var l=evData(),names={shelter:'神獸庇護所',library:'記憶圖書館',garden:'記憶花園',monument:'傳說紀念碑'},lines=Object.keys(names).map(function(k){return (l.camp[k]?'✓ ':'○ ')+names[k];});showModal('永久基地',lines.join('\n')+'\n裝飾：'+(l.camp.decor||'森林旗幟'),[{label:'切換裝飾',onClick:function(){l.camp.decor=l.camp.decor==='森林旗幟'?'星星旗幟':'森林旗幟';saveState();evCamp();}},{label:'返回',primary:true,onClick:closeModal}]);};
+(function(){
+var buildings=[['shelter','神獸庇護所',22,23,'3 個 Lv1'],['library','記憶圖書館',72,23,'5 個 Lv2'],['garden','記憶花園',22,70,'3 個 Lv3'],['monument','傳說紀念碑',72,70,'首個 Lv4']];
+var slots=[[44,22],[56,22],[44,76],[56,76]], colors=['#facc15','#f472b6','#60a5fa','#c084fc'];
+window.evCamp=function(){
+ if(document.getElementById('evCampScene'))return;
+ var l=evData(), camp=l.camp, decor=Array.isArray(camp.slots)?camp.slots.slice(0,4):[camp.decor==='星星旗幟'?2:1,0,0,0];while(decor.length<4)decor.push(0);
+ var root=document.createElement('section');root.id='evCampScene';root.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;inset:0;z-index:99999;background:#10251e;color:#fff;overflow:auto;padding:12px;box-sizing:border-box;font-family:inherit;';
+ root.innerHTML='<div style="max-width:960px;margin:auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong>🏕 永久基地</strong><button class="mc-btn" data-close>返回首頁</button></div><p style="margin:6px 0">使用左側搖桿或 WASD／方向鍵；右側按鈕互動。</p><div data-stage style="position:relative;width:100%;height:68vh;overflow:hidden;background:#497e46"><canvas tabindex="0" aria-label="永久基地像素地圖" style="width:100%;height:100%;object-fit:fill;display:block;image-rendering:pixelated;background:#497e46;touch-action:none" width="960" height="672"></canvas></div><div data-info role="status" style="min-height:2.8em;padding:6px;background:#203d32">歡迎回家！</div></div>';
+ document.body.appendChild(root);var cv=root.querySelector('canvas'),ctx=cv.getContext('2d'),info=root.querySelector('[data-info]'),x=50,y=50,frame=0,target=null,closed=false,phase=0,left=false,last=0;
+ var zone=document.getElementById("advJoystickZone"), attack=document.getElementById("btnAdvAttack"), stage=root.querySelector("[data-stage]"), zp=zone.parentNode, zn=zone.nextSibling, ap=attack.parentNode, an=attack.nextSibling, oldAttack=attack.innerHTML, oldStyle=attack.getAttribute("style");
+ clearAdventureMovementKeys();stage.appendChild(zone);stage.appendChild(attack);attack.style.cssText="position:absolute;right:12px;bottom:12px;z-index:20";attack.innerHTML="<span>✦</span><span>互動</span>";
+ evCampControls={joyVec:{x:0,y:0},wake:wake,act:act};
+ var pets=Object.keys(l.words).filter(function(k){return l.words[k].level>0;}).sort(function(a,b){return l.words[b].level-l.words[a].level||a.localeCompare(b);}).slice(0,3).map(function(k,i){return {key:k,level:l.words[k].level,x:39+i*11,y:43};});
+ function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+ function px(a){return a*9.6;}function py(a){return a*6.72;}
+ var assets=ensureAdvVisualAssets(), ground=document.createElement('canvas');ground.width=960;ground.height=672;var g=ground.getContext('2d');g.imageSmoothingEnabled=false;
+ for(var gy=0;gy<672;gy+=64)for(var gx=0;gx<960;gx+=64){var path=(gx>=384&&gx<576)||(gy>=256&&gy<384);g.drawImage(path?assets.pathTile:assets.grassTiles[((gx/64)*7+(gy/64)*13)%4],gx,gy);}
+ for(var t=0;t<15;t++){g.drawImage(assets.treeSprites[t%3],t*64-8,-18,80,80);g.drawImage(assets.treeSprites[(t+1)%3],t*64-8,604,80,80);}
+ for(var t=1;t<9;t++){g.drawImage(assets.treeSprites[t%3],-18,t*64,76,76);g.drawImage(assets.treeSprites[(t+1)%3],902,t*64,76,76);}
+ function label(text,X,Y){ctx.font='bold 20px sans-serif';ctx.textAlign='center';var w=ctx.measureText(text).width+20;rect(X-w/2,Y-22,w,28,'#183b32');ctx.fillStyle='#fff7d6';ctx.fillText(text,X,Y);}
+ function building(b,i){var X=px(b[2]),Y=py(b[3]),on=!!camp[b[0]];ctx.save();if(!on)ctx.globalAlpha=.65;
+ rect(X-88,Y-6,176,50,'#205c3a');rect(X-78,Y-72,156,104,'#513b35');rect(X-72,Y-68,144,94,'#e3bd83');rect(X-72,Y+16,144,10,'#a77b55');
+ if(i===2){rect(X-80,Y-80,160,108,'#76583c');rect(X-72,Y-72,144,92,'#378451');for(var j=0;j<6;j++){rect(X-62+j*22,Y-60,14,65,'#215f3b');for(var k=0;k<3;k++){rect(X-59+j*22,Y-54+k*22,8,8,'#a7e46b');rect(X-57+j*22,Y-56+k*22,4,4,k%2?'#f9cf68':'#f4a4b9');}}}
+ else if(i===3){rect(X-78,Y-66,156,92,'#48566a');rect(X-68,Y-56,136,72,'#8496a6');rect(X-42,Y-96,84,100,'#3c4b60');rect(X-34,Y-90,68,86,'#b5c5d1');rect(X-20,Y-76,40,40,'#8054b4');rect(X-12,Y-68,24,24,'#e2c5ff');rect(X-52,Y+4,104,12,'#d2dce2');}
+ else {var roof=i===0?['#593b37','#a95339','#d87d4c']:['#283c62','#42669a','#719ac1'];for(var r=0;r<8;r++){var half=36+r*8;rect(X-half,Y-112+r*7,half*2,9,roof[0]);rect(X-half+4,Y-110+r*7,half*2-8,6,roof[1]);for(var q=-half+8;q<half-8;q+=16)rect(X+q,Y-110+r*7,3,5,roof[2]);}rect(X-94,Y-56,188,8,roof[0]);rect(X-88,Y-54,176,3,roof[2]);for(var side=-1;side<=1;side+=2){var wx=X+side*48-15;rect(wx,Y-35,30,34,'#65473b');rect(wx+4,Y-31,22,25,'#8bc5d6');rect(wx+14,Y-31,3,25,'#f1d9a7');rect(wx+4,Y-20,22,3,'#f1d9a7');rect(wx-3,Y,36,5,'#a77b55');}rect(X-17,Y-28,34,54,'#543c32');rect(X-12,Y-23,24,49,'#986541');rect(X+5,Y+2,4,4,'#f8d76b');rect(X-25,Y+26,50,8,'#b6a18b');}
+ ctx.restore();label((on?'':'🔒 ')+b[1],X,Y+64);}
+ function draw(){var w=stage.clientWidth||960,h=stage.clientHeight||672,ratio=Math.min(2,window.devicePixelRatio||1);if(cv.width!==Math.round(w*ratio)||cv.height!==Math.round(h*ratio)){cv.width=Math.round(w*ratio);cv.height=Math.round(h*ratio);}var zoom=Math.max(w/960,h/672,1.15),vw=w/zoom,vh=h/zoom,cx=Math.max(0,Math.min(960-vw,px(x)-vw/2)),cy=Math.max(0,Math.min(672-vh,py(y)-vh/2));ctx.setTransform(zoom*ratio,0,0,zoom*ratio,-cx*zoom*ratio,-cy*zoom*ratio);ctx.imageSmoothingEnabled=false;ctx.drawImage(ground,0,0);buildings.forEach(building);slots.forEach(function(s,i){var X=px(s[0]),Y=py(s[1]);ctx.drawImage(assets.ruinTile,X-20,Y-10,40,40);if(decor[i]){rect(X-3,Y-48,7,70,'#523d2b');rect(X+4,Y-48,36,26,'#203d32');rect(X+7,Y-45,30,20,['','#38a65d','#e5b83d','#d96b9c'][decor[i]]);rect(X+12,Y-41,20,3,'#fff0b0');rect(X+12,Y-29,20,3,'#fff0b0');}else{rect(X-7,Y+5,14,3,'#e8dfbd');rect(X-2,Y,4,13,'#e8dfbd');}});var actors=pets.map(function(p){return {x:p.x,y:p.y,p:p};});actors.push({x:x,y:y});actors.sort(function(a,b){return a.y-b.y;});actors.forEach(function(a){var X=px(a.x),Y=py(a.y);drawAdventureShadow(ctx,getAdventureShadow(assets,22,7,.35),X,Y+22);var img=a.p?getMonsterSpriteCanvas(a.p.key.slice(2)):buildHeroSpriteCanvas(Math.floor(phase)%4,false);ctx.save();if(!a.p&&left){ctx.translate(X,0);ctx.scale(-1,1);ctx.translate(-X,0);}ctx.drawImage(img,X-30,Y-38,60,60);ctx.restore();if(a.p)label('Lv'+a.p.level+' '+a.p.key.slice(2),X,Y+47);});}
+ function walkable(X,Y){if(X<55||X>905||Y<65||Y>600)return false;return !buildings.some(function(b){return Math.abs(X-px(b[2]))<92 && Y>py(b[3])-85 && Y<py(b[3])+36;});}
+ function move(dx,dy){if(walkable(px(x)+dx,py(y)))x+=dx/9.6;if(walkable(px(x),py(y)+dy))y+=dy/6.72;}
+ function stop(){clearAdventureMovementKeys();if(frame)cancelAnimationFrame(frame);frame=0;last=0;phase=0;}
+ function wake(){if(!closed&&!frame)frame=requestAnimationFrame(walk);}
+ function walk(now){frame=0;if(closed||document.hidden)return;var dt=last?Math.min(.05,(now-last)/1000):1/60;last=now;var v=readAdventureMovement(evCampControls),m=Math.hypot(v.x,v.y);if(m>.06){var nx=v.x/Math.max(1,m),ny=v.y/Math.max(1,m);move(nx*238*dt,ny*238*dt);if(Math.abs(nx)>.08)left=nx<0;phase+=dt*12;draw();wake();}else{last=0;phase=0;draw();}}
+ function act(){var choices=[];buildings.forEach(function(b){choices.push({x:b[2],y:b[3],fn:function(){info.textContent=b[1]+'：'+(camp[b[0]]?'已解鎖，歡迎參觀！':'尚未解鎖，需要 '+b[4]);}});});pets.forEach(function(p){choices.push({x:p.x,y:p.y,fn:function(){info.textContent='神獸 '+p.key.slice(2)+' · Lv'+p.level;}});});slots.forEach(function(s,i){choices.push({x:s[0],y:s[1],fn:function(){decor[i]=((Number(decor[i])||0)+1)%4;camp.slots=decor.slice();saveState();info.textContent='裝飾 '+(i+1)+'：'+['空地','森林旗幟','星星旗幟','花朵旗幟'][decor[i]];draw();}});});choices.sort(function(a,b){return Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y);});var q=choices[0];if(Math.hypot(q.x-x,q.y-y)<=15)q.fn();else info.textContent='再靠近一點，就可以互動。';}
+ function close(){closed=true;stop();evCampControls=null;zp.insertBefore(zone,zn);ap.insertBefore(attack,an);attack.innerHTML=oldAttack;if(oldStyle===null)attack.removeAttribute('style');else attack.setAttribute('style',oldStyle);document.removeEventListener('keydown',key,true);document.removeEventListener('keyup',up,true);document.removeEventListener('visibilitychange',stop);window.removeEventListener('resize',draw);window.removeEventListener('blur',stop);root.remove();}
+ function key(e){var code=e.code;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(code)>=0){e.preventDefault();e.stopImmediatePropagation();advKeysDown.add(code);wake();}else if(e.key==='Escape'||e.key==='Enter'||e.key===' '||code==='KeyJ'){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')close();else if(!e.repeat)act();}}
+ function up(e){advKeysDown.delete(e.code);}
+ root.querySelector('[data-close]').onclick=close;document.addEventListener('keydown',key,true);document.addEventListener('keyup',up,true);document.addEventListener('visibilitychange',stop);window.addEventListener('resize',draw);window.addEventListener('blur',stop);draw();
+
+};})();
+
 window.evAssist=function(v){if(!parentUnlocked)return;if(['manual','standard','extra'].indexOf(v)<0)return;state.settings.evAssist=v;saveState();};
 function evAssistTick(c){if(c.mode!=='battle'||!c.owner.ev||c.owner.hintUsedOnCurrent||c.owner.mode==='recall'||configuredWordSeconds()<15)return;var mode=state.settings.evAssist||'standard';if(mode==='manual')return;var ratio=c.remaining/(configuredWordSeconds()*1000),el=document.getElementById('battleHintText');if(ratio<=.25&&mode==='extra'&&!c.owner.ev.prompt75){c.owner.ev.prompt75=true;el.textContent='需要幫忙嗎？可按提示按鈕。';}else if(ratio<=.5&&!c.owner.ev.prompt50){c.owner.ev.prompt50=true;el.textContent='慢慢想，也可以再聽一次發音。';}}
 var evPanelBase=evPanel;evPanel=function(parent){evPanelBase(parent);var box=document.getElementById(parent?'ev-parent':'ev-home');if(!box)return;if(!parent){var st=evStory();box.insertAdjacentHTML('beforeend','<p>主線：'+(st.rewarded?'已完成':'探索與記憶機關')+'</p><button class="mc-btn" onclick="evBoss()">記憶頭目</button><button class="mc-btn" onclick="evCamp()">永久基地</button>');}else{var l=evData();[7,30].forEach(function(n){var ds=l.days.filter(function(d){return d.day>=evDay(Date.now()-(n-1)*EV_DAY);}),total=0,i=0;ds.forEach(function(d){i+=d.I||0;['R','G','H','I','T','A','rest'].forEach(function(k){total+=d[k]||0;});});var p=document.createElement('p');p.textContent='近 '+n+' 日：獨立全拼 '+i+' / 全部結算 '+total;box.appendChild(p);});box.insertAdjacentHTML('beforeend','<label>提示模式 <select class="bg-slate-900" onchange="evAssist(this.value)"><option value="manual">手動</option><option value="standard">標準</option><option value="extra">加強</option></select></label>');box.querySelector('select').value=state.settings.evAssist||'standard';}};
