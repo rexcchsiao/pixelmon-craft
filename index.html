@@ -514,9 +514,6 @@ video {
 .pointer-events-auto {
   pointer-events: auto;
 }
-.visible {
-  visibility: visible;
-}
 .fixed {
   position: fixed;
 }
@@ -2480,6 +2477,26 @@ video {
 #advToastBanner { max-width: 92%; white-space: normal; text-align: center; }
 .word-clock.word-clock-paused { border-color: #94a3b8; color: #cbd5e1; background: #1e293b; }
 </style>
+
+<style id="ev-responsive">
+.visible {visibility:visible;}
+html {font-size: 18px; -webkit-text-size-adjust:100%; text-size-adjust:100%;}
+@media (min-width: 600px) and (min-height: 450px) {html {font-size: 21px;}}
+@media (min-width: 1000px) and (min-height: 650px) {html {font-size: 22px;}}
+html[data-ui="normal"] {font-size:18px;} html[data-ui="large"] {font-size:22px;} html[data-ui="xl"] {font-size:25px;}
+[class~="text-[10px]"], [class~="text-[11px]"], #advPerfButton,#advPerfStatus,.word-clock {font-size:.78rem;}
+button,select,input:not([type=checkbox]):not([type=radio]) {min-height:44px;}
+button {overflow-wrap:anywhere;} main {max-width:76rem !important; max-width:min(100%, 76rem) !important;}
+#customModalBackdrop > div {max-height:90vh; overflow-y:auto;}
+#advQuestBanner {top:4.1rem; margin-top:0; width:94%; max-width:32rem; min-width:0;}
+#advQuickBag {display:none;}
+#advJoystickZone {width:150px;height:150px;width:clamp(130px, 8rem, 180px);height:clamp(130px, 8rem, 180px);}
+#advJoystickBase {width:120px;height:120px;width:clamp(100px, 6rem, 140px);height:clamp(100px, 6rem, 140px);}
+#btnAdvAttack {width:96px;height:96px;width:clamp(82px, 5rem, 120px);height:clamp(82px, 5rem, 120px);}
+#advToastBanner,#advFocusPrompt {top:10rem;max-width:90%;white-space:normal;text-align:center;}
+#ev-home button,#ev-parent button {margin:.25rem; padding:.35rem .6rem;}
+@media(max-height:500px) {#advQuestBanner {top:3rem;} #advJoystickZone {width:120px;height:120px;} #advJoystickBase {width:90px;height:90px;} #btnAdvAttack {width:80px;height:80px;}}
+</style>
 </head>
 <body class="zhuyin-enabled pb-10">
 
@@ -2516,6 +2533,7 @@ video {
       </div>
     </div>
 
+    <label class="text-sm font-bold">閱讀大小 <select id="evUiSize" onchange="evSetUi(this.value)" class="bg-slate-800 rounded-lg px-2"><option value="auto">自動</option><option value="normal">標準</option><option value="large">大字</option><option value="xl">特大字</option></select></label>
     <!-- 主功能分頁列（適合平板大按鈕點擊） -->
     <nav class="max-w-6xl mx-auto mt-2.5 flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
       <button data-nav="home" onclick="switchTab('home')" class="nav-tab mc-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black whitespace-nowrap bg-emerald-500 text-slate-950">
@@ -2800,7 +2818,7 @@ video {
         </div>
 
         <!-- 中央懸浮任務橫幅：目標單字中文(含注音)、發音鈕與寶石字母槽 -->
-        <div class="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[94%] sm:w-auto sm:min-w-[340px] max-w-lg pointer-events-auto mt-9 sm:mt-0">
+        <div id="advQuestBanner" class="absolute top-4 left-1/2 -translate-x-1/2 z-20 w-[94%] sm:w-auto sm:min-w-[340px] max-w-lg pointer-events-auto mt-9 sm:mt-0">
           <div class="ps-hud-glass rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 border border-emerald-400/50 flex flex-col items-center gap-1 shadow-xl">
             <div class="flex items-center flex-wrap justify-center gap-1.5 w-full">
               <span id="advQuestCount" class="px-2 py-0.5 rounded-md bg-sky-500/25 border border-sky-400/40 text-sky-200 text-[10px] sm:text-xs font-black">1/10</span>
@@ -3551,6 +3569,27 @@ function getTodayDateStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+
+// Evolution learning evidence, independent of collectible rarity.
+var EV_DAY = 86400000;
+function evKey(w) { var en = String(w.en || '').trim().replace(/\s+/g, ' ').toLowerCase(); return /[a-z]/.test(en) ? 'w:' + en : null; }
+function evDefault() { return {schemaVersion:1,words:{},days:[],achievements:{},campaign:{},camp:{}}; }
+function evData() { var l=state.learning; if (!l || l.schemaVersion!==1 || !l.words || !Array.isArray(l.days)) l=state.learning=evDefault(); l.achievements=l.achievements||{};l.camp=l.camp||{};l.campaign=l.campaign||{};return l; }
+function evRecord(w) { var k=evKey(w); if (!k) return null; var l=evData(); return l.words[k] || (l.words[k]={attempts:0,outcomes:{R:0,G:0,H:0,I:0},timeouts:0,rests:0,abandoned:0,level:0,qualifiedDays:0,gapIndex:0,adaptiveRank:0,supportWins:0,recallDifficulties:0}); }
+function evDay(t) { var d=new Date(t); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function evBegin(o,w,stage,now) { var r=evRecord(w); if (!r) return; now=now===undefined?Date.now():now; var day=evDay(now); o.ev={w:w,r:r,stage:stage,done:false,wrong:false,hint:false,eligible:!!(r.firstRecallAt && now>=r.dueAt && now-r.lastStudyAt>=EV_DAY && day!==r.lastStudyDay && day!==r.lastQualifiedDay),start:now}; r.lastStudyAt=Math.max(r.lastStudyAt||0,now);r.lastStudyDay=evDay(r.lastStudyAt); saveState(); }
+function evFinish(o,result,now) { var a=o&&o.ev; if (!a||a.done) return; a.done=true; now=now===undefined?Date.now():now; var r=a.r, day=evDay(now), bad=a.wrong||a.hint, direct=a.stage===4; var prior=r.reviewKind; r.attempts++; if (result==='complete') result=bad?'G':a.stage===0?'H':direct?'I':o.stage===1?'R':'G'; if (r.outcomes[result]!==undefined) {r.outcomes[result]++;r.level=Math.max(1,r.level);} else if(result==='T')r.timeouts++;else if(result==='rest')r.rests++;else r.abandoned++;
+ if (direct&&bad) {r.reviewKind='recall';r.gapIndex=0;r.dueAt=now+EV_DAY;} else if(bad) r.reviewKind='guided';else if(result==='T'||result==='rest')r.reviewKind=r.reviewKind||'incomplete';
+ if(result==='I'){ if(!r.firstRecallAt){r.firstRecallAt=now;r.qualifiedDays=1;r.gapIndex=0;r.level=Math.max(2,r.level);r.lastQualifiedDay=day;r.lastQualifiedAt=now;r.dueAt=now+EV_DAY;}else if(a.eligible&&now>=a.start&&day!==r.lastQualifiedDay){r.qualifiedDays++;r.lastQualifiedDay=day;r.lastQualifiedAt=now;r.gapIndex=Math.min(3,r.gapIndex+1);r.dueAt=now+[1,3,7,14][r.gapIndex]*EV_DAY;r.level=Math.max(r.level,r.qualifiedDays>=3&&now-r.firstRecallAt>=7*EV_DAY?4:3);} if(prior==='recall'||prior==='guided')r.recoveryEarned=true;r.reviewKind=null;r.adaptiveRank=3;r.supportWins=0;r.recallDifficulties=0; }
+ else {if(!r.dueAt&&r.level)r.dueAt=now+EV_DAY;if(a.wrong){r.supportWins=0;r.recallDifficulties++;if(r.recallDifficulties>=2){r.adaptiveRank=Math.max(0,r.adaptiveRank-1);r.recallDifficulties=0;}}else if(!bad&&['R','G','H'].indexOf(result)>=0){r.recallDifficulties=0;if(++r.supportWins>=2){r.adaptiveRank=Math.min(3,r.adaptiveRank+1);r.supportWins=0;}}}
+ r.lastStudyAt=Math.max(r.lastStudyAt||0,now);r.lastStudyDay=evDay(r.lastStudyAt);var l=evData(), d=l.days.filter(function(x){return x.day===day;})[0];if(!d){d={day:day};l.days.push(d);}d[result]=(d[result]||0)+1;l.days=l.days.filter(function(x){return x.day>=evDay(now-89*EV_DAY);}).slice(-90);o.evResults=o.evResults||[];o.evResults.push(result);evMilestones();evStoryRecord(o,a.w,result);saveState(); }
+function evMilestones(){var l=evData(), rs=Object.keys(l.words).map(function(k){return l.words[k];}), count=function(f){return rs.filter(f).length;};var i=count(function(r){return r.level>=2;}),v=count(function(r){return r.level>=3;}),legend=count(function(r){return r.level>=4;});var flags={'hunt-first':count(function(r){return r.outcomes.H>0;}),'recall-first':i,'recall-5':i>=5,'recall-10':i>=10,'day-review':v,'legend-first':legend,'rescue-3':count(function(r){return r.recoveryEarned;})>=3};Object.keys(flags).forEach(function(k){if(flags[k]&&!l.achievements[k])l.achievements[k]=Date.now();});if(count(function(r){return r.level>=1;})>=3)l.camp.shelter=true;if(i>=5)l.camp.library=true;if(v>=3)l.camp.garden=true;if(legend)l.camp.monument=true;}
+function evQueue(pool,n,trial){var seen={},l=evData(),now=Date.now(),day=evDay(now),b=[[],[],[],[],[]];shuffleArray(pool).forEach(function(w){var k=evKey(w);if(!k||seen[k])return;seen[k]=true;var r=l.words[k],due=r&&r.dueAt<=now&&now-r.lastStudyAt>=EV_DAY&&r.lastStudyDay!==day;if(trial&&r&&r.lastStudyDay===day)return;var j=trial?(due?1:!r||r.level<2?3:4):r&&r.reviewKind?0:due?1:r&&r.adaptiveRank<2&&r.level?2:!r||r.level<2?3:4;b[j].push(w);});b.forEach(function(a){a.sort(function(x,y){return Number(!!(l.words[evKey(x)]&&l.words[evKey(x)].lastStudyDay===day))-Number(!!(l.words[evKey(y)]&&l.words[evKey(y)].lastStudyDay===day));});});var out=[];function take(j,m){while(m-->0&&b[j].length&&out.length<n)out.push(b[j].shift());}if(trial){take(1,n);take(3,n);}else{var weak=Math.round(n*.3);take(0,weak);take(2,weak-out.length);take(3,Math.round(n*.4));take(1,n-out.length);[1,0,2,3,4].forEach(function(j){take(j,n);});}return out;}
+function evSummary(o){var a=o&&o.evResults||[];return '\n學習成果：獨立全拼 '+a.filter(function(x){return x==='I';}).length+'，狩獵 '+a.filter(function(x){return x==='H';}).length+'，輔助 '+a.filter(function(x){return x==='G'||x==='R';}).length;}
+function evPanel(parent){var host=document.getElementById(parent?'parentDashboard':'tab-home');if(!host)return;var id=parent?'ev-parent':'ev-home',box=document.getElementById(id);if(!box){box=document.createElement('div');box.id=id;box.className='rounded-xl bg-slate-800 p-4 my-3 text-sm text-white';host.insertBefore(box,host.firstChild);}var l=evData(),rs=Object.keys(l.words).map(function(k){return l.words[k];});box.innerHTML='<b>神獸學習進化（與收藏分開）</b><p>'+[1,2,3,4].map(function(n){return 'Lv'+n+'：'+rs.filter(function(r){return r.level===n;}).length;}).join('　')+'</p><p>基地：'+Object.keys(l.camp).join('、')+'　成就：'+Object.keys(l.achievements).length+'</p>'+(parent?'<p>本機估計・近90日練習：'+l.days.length+' 日</p><button onclick="evToggleQueue()">切換排題：'+(state.settings.evClassic?'經典':'智慧')+'</button>':'<button class="mc-btn p-2" onclick="evTrial()">無提示記憶試煉（最多3題）</button>');}
+window.evToggleQueue=function(){if(!parentUnlocked)return;state.settings.evClassic=!state.settings.evClassic;saveState();evPanel(true);};
+window.evTrial=function(){var q=evQueue(getFilteredWordPool(),3,true);if(!q.length){showModal('記憶試煉','目前沒有適合的題目。');return;}battleSession={mode:'recall',queue:q,index:0,hp:5,maxHp:5,combo:0,sessionCoins:0,stage:4,locked:false};switchTab('battle');setupBattleMonster();};
+
 function createDefaultState() {var _DEFAULT_WORLDS$;
   return {
     coins: 80,
@@ -3559,6 +3598,7 @@ function createDefaultState() {var _DEFAULT_WORLDS$;
     inventory: { poke_ball: 5, great_ball: 2, ultra_ball: 1, master_ball: 1, potion: 3 },
     ownedItems: ["wood_sword", "leather_tunic", "none"],
     equipped: { weapon: "wood_sword", armor: "leather_tunic", pet: "none" },
+    learning: evDefault(),
     wordProgress: {}, // { [enLower]: { seen: 1, correct: 1, lv: 0|1|2|3, bounty: bool } }
     worlds: JSON.parse(JSON.stringify(DEFAULT_WORLDS)),
     selectedWorldId: ((_DEFAULT_WORLDS$ = DEFAULT_WORLDS[1]) === null || _DEFAULT_WORLDS$ === void 0 ? void 0 : _DEFAULT_WORLDS$.id) || DEFAULT_WORLDS[0].id,
@@ -3648,6 +3688,7 @@ function syncWordClock() {
   c.runningSince = paused ? null : now;
   if (paused) clearWordClockInterval();
   renderWordClock(c, paused);
+  if (!paused) evAssistTick(c);
   if (!paused && c.remaining <= 0) {
     stopWordClock("⌛ 時間到");
     if (c.mode === "adventure") expireAdventureWord(c.owner);
@@ -3675,6 +3716,7 @@ function expireAdventureWord(owner) {
   if (!wd) return;
   owner.escapedCount++;
   owner.timedOutCount = (owner.timedOutCount || 0) + 1;
+  evFinish(owner, "T");
   markTimedOutWord(wd);
   owner.qIndex++;
   setupCurrentQuestWord(true);
@@ -3687,6 +3729,7 @@ function expireBattleWord(owner) {
   owner.locked = true;
   owner.combo = 0;
   owner.timedOutCount = (owner.timedOutCount || 0) + 1;
+  evFinish(owner, "T");
   markTimedOutWord(wd);
   renderBattleWordHeader();
   showBattleFeedback(false, `⌛ 時間到！「${wd.en}（${wd.zh}）」已列為懸賞怪，下一題加油！`);
@@ -3936,7 +3979,7 @@ function buildOutlinedPixelSprite(mat, palette, outlineColor = "#080c16", silhou
   off.width = N;
   off.height = N;
   const octx = off.getContext("2d");
-  const light = {},dark = {};
+  const light = {}, dark = {};
   if (!silhouette) {
     for (const key in palette) {
       light[key] = shadeHexColor(palette[key], 24);
@@ -4290,9 +4333,10 @@ function switchTab(tabName) {
   playSfx("click");
   if (currentTab !== tabName) {
     stopWordClock();
-    if (currentTab === "battle") battleSession = null;
+    if (currentTab === "battle") { evFinish(battleSession,"A"); battleSession = null; }
   }
   if (currentTab === "adventure" && tabName !== "adventure") {
+    evFinish(advSession,"A");
     stopAdventureLoop();
     releaseAdventureSurface();
     advSession = null;
@@ -4386,6 +4430,7 @@ function toggleSound() {
  * 1. 冒險營地首頁邏輯
  * ========================================================================= */
 function renderHomeDashboard() {
+  evPanel(false);
   drawHeroAvatar(document.getElementById("heroAvatarCanvas"));
 
   const allWords = getAllUniqueWords();
@@ -4544,14 +4589,14 @@ window.setPoolFilter = function (f) {
 function getFilteredWordPool() {
   const w = getCurrentWorld();
   let list = w.words.filter((item) => item.no >= state.rangeStart && item.no <= state.rangeEnd);
-  if (list.length === 0) list = [...w.words];
+  // Strict selected scope: never silently expand.
 
   if (state.poolFilter === "weak") {
     const weak = list.filter((item) => getWordProgress(item).lv < 2);
-    if (weak.length > 0) list = weak;
+    list = weak;
   } else if (state.poolFilter === "bounty") {
     const bounty = list.filter((item) => getWordProgress(item).bounty);
-    if (bounty.length > 0) list = bounty;
+    list = bounty;
   }
   return list;
 }
@@ -4640,7 +4685,7 @@ window.startBattleSession = function () {
   });
 
   const limit = state.settings.sessionSize;
-  const queue = shuffled.slice(0, Math.min(limit, shuffled.length));
+  const queue = state.settings.evClassic ? shuffled.slice(0, limit) : evQueue(pool, limit, false);
 
   battleSession = {
     mode: state.battleMode,
@@ -4685,7 +4730,7 @@ function setupBattleMonster() {
   battleSession.monsterHp = battleSession.monsterMaxHp;
 
   if (battleSession.mode === "auto") {
-    battleSession.stage = prog.lv >= 2 ? 4 : prog.lv === 1 ? 3 : 1;
+    battleSession.stage = (evRecord(wd) || {adaptiveRank:0}).adaptiveRank + 1;
   } else if (battleSession.mode === "syllable") {
     battleSession.stage = 2;
   } else if (battleSession.mode === "twin") {
@@ -4699,6 +4744,7 @@ function setupBattleMonster() {
   renderBattleWordHeader();
   renderBattleStageUI();
   const owner = battleSession, index = owner.index;
+  evBegin(owner, wd, owner.stage);
   startWordClock("battle", owner);
   setTimeout(() => { if (battleSession === owner && owner.index === index && !owner.locked) speakEnglishWord(wd.en, 0.88); }, 220);
 }
@@ -4749,6 +4795,8 @@ window.useHintPeek = function () {var _wd$en$trim$;
   const wd = getCurrentBattleWord();
   if (!wd || battleSession.hintUsedOnCurrent) return;
   playSfx("click");
+  if (!wordClockAllows(battleSession)) return;
+  if (battleSession.ev) battleSession.ev.hint=true;
   battleSession.hintUsedOnCurrent = true;
   const firstChar = ((_wd$en$trim$ = wd.en.trim()[0]) === null || _wd$en$trim$ === void 0 ? void 0 : _wd$en$trim$.toUpperCase()) || "";
   document.getElementById("battleHintText").textContent = `💡 提示：這個單字以字母「 ${firstChar} 」開頭，共 ${getAlphaLength(wd.en)} 個英文字母。`;
@@ -5130,6 +5178,7 @@ function onBattleMistake(wd, msg) {
   battleSession.combo = 0;
   battleSession.hp = Math.max(0, battleSession.hp - 1);
   battleSession.hadMistakeOnCurrent = true;
+  if (battleSession.ev) battleSession.ev.wrong=true;
 
   const key = wd.en.toLowerCase();
   const prev = getWordProgress(wd);
@@ -5141,6 +5190,7 @@ function onBattleMistake(wd, msg) {
   updateHud();
 
   if (battleSession.hp <= 0) {
+    evFinish(battleSession, "rest");
     battleSession.locked = true;
     stopWordClock("戰鬥結束");
     const owner = battleSession;
@@ -5150,6 +5200,7 @@ function onBattleMistake(wd, msg) {
 
 function onMonsterDefeated(wd) {var _ORE_DEFS$find;
   if (!battleSession || battleSession.locked) return;
+  evFinish(battleSession, "complete");
   stopWordClock("✓ 完成");
   battleSession.locked = true;
   battleSession.monsterHp = 0;
@@ -5227,11 +5278,12 @@ function finishBattleSession(clearedAll) {
   stopWordClock("戰鬥結束");
   const timedOut = battleSession ? (battleSession.timedOutCount || 0) : 0;
   const earned = (battleSession === null || battleSession === void 0 ? void 0 : battleSession.sessionCoins) || 0;
+  const learningSummary = evSummary(battleSession);
   const doneCount = (battleSession === null || battleSession === void 0 ? void 0 : battleSession.index) || 0;
   battleSession = null;
   showModal(
     clearedAll ? "🏆 冒險大成功！" : "🛡️ 勇者先回營地休整",
-    `本次共挑戰 ${doneCount} 隻單字怪，累積獲得 +${earned} 🪙 金幣與礦石戰利品！\n⌛ 超時未完成：${timedOut} 題\n快去「閃卡圖鑑」看看進化了哪些卡片，或到「合成與裝備」打造更強神兵吧！`,
+    `本次共挑戰 ${doneCount} 隻單字怪，累積獲得 +${earned} 🪙 金幣與礦石戰利品！\n⌛ 超時未完成：${timedOut} 題\n${learningSummary}\n快去「閃卡圖鑑」看看進化了哪些卡片，或到「合成與裝備」打造更強神兵吧！`,
     [{ label: "回到冒險營地", primary: true, onClick: () => {closeModal();switchTab("home");} }]
   );
 }
@@ -5239,7 +5291,7 @@ function finishBattleSession(clearedAll) {
 window.confirmExitBattle = function () {
   showModal("確定要撤退嗎？", "目前已經獲得的金幣、礦石與閃卡進度都已經自動儲存囉！", [
   { label: "繼續戰鬥", primary: false, onClick: closeModal },
-  { label: "回營地", primary: true, onClick: () => {closeModal();battleSession = null;switchTab("home");} }]
+  { label: "回營地", primary: true, onClick: () => {closeModal();evFinish(battleSession,"A");battleSession = null;switchTab("home");} }]
   );
 };
 
@@ -5252,28 +5304,28 @@ const ADV_CHUNK_PAD = 320;
 const ADV_MONSTER_TARGET = 20;
 const ADV_CHEST_CHUNK_CHANCE = 0.35; // At most one field chest per chunk.
 const ADV_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const ADV_CAMP_X = 800,ADV_CAMP_Y = 840;
+const ADV_CAMP_X = 800, ADV_CAMP_Y = 840;
 const ADV_OPENED_BITS = 524288; // 64 KiB, bounded session-only chest ledger.
 
 function advDistSq(ax, ay, bx, by) {
-  const dx = ax - bx,dy = ay - by;
+  const dx = ax - bx, dy = ay - by;
   return dx * dx + dy * dy;
 }
-function advChunkKey(cx, cy) {return cx + "," + cy;}
-function advChunkCoord(v) {return Math.floor(v / ADV_CHUNK_SIZE);}
-function advMod(n, m) {return (n % m + m) % m;}
+function advChunkKey(cx, cy) { return cx + "," + cy; }
+function advChunkCoord(v) { return Math.floor(v / ADV_CHUNK_SIZE); }
+function advMod(n, m) { return ((n % m) + m) % m; }
 function advHash(seed, x, y, salt) {
-  let h = seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(salt, 1274126177) | 0;
-  h = Math.imul(h ^ h >>> 16, 2246822519);
-  h = Math.imul(h ^ h >>> 13, 3266489917);
-  return (h ^ h >>> 16) >>> 0;
+  let h = (seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(salt, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 16), 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 function advChunkRandom(seed, cx, cy) {
   let n = advHash(seed, cx, cy, 17);
-  return function () {n = Math.imul(n, 1664525) + 1013904223 >>> 0;return n / 4294967296;};
+  return function () { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; };
 }
 function adventureOutsideView(x, y, pad = 80) {
-  const w = advCanvasWidth || 1024,h = advCanvasHeight || 768,hero = advSession.hero;
+  const w = advCanvasWidth || 1024, h = advCanvasHeight || 768, hero = advSession.hero;
   return Math.abs(x - hero.x) > w / 2 + pad || Math.abs(y - hero.y) > h / 2 + pad;
 }
 function adventureChunkAt(map, x, y) {
@@ -5283,10 +5335,10 @@ function adventureChunkAt(map, x, y) {
 // Every river chunk has its own bridge; the camp's row is always dry.
 function adventureRiverRow(map, cy) {
   if (advMod(cy, 3) !== map.riverPhase) return null;
-  return cy * ADV_CHUNK_SIZE + 192 + advHash(map.seed, 0, cy, 23) % 5 * 32;
+  return cy * ADV_CHUNK_SIZE + 192 + (advHash(map.seed, 0, cy, 23) % 5) * 32;
 }
 function adventureChunkGeometry(map, cx, cy) {
-  const x = cx * ADV_CHUNK_SIZE,y = cy * ADV_CHUNK_SIZE;
+  const x = cx * ADV_CHUNK_SIZE, y = cy * ADV_CHUNK_SIZE;
   const riverY = adventureRiverRow(map, cy);
   const bridgeX = x + (3 + advHash(map.seed, cx, cy, 29) % 4) * 64 + 32;
   const biomeRoll = advHash(map.seed, cx, cy, 31) % 10;
@@ -5310,7 +5362,7 @@ function adventureOpenedChest(map, cx, cy, slot, mark) {
   let found = true;
   for (let i = 0; i < 4; i++) {
     const bit = advChestHash(map.seed, cx, cy, 100 + slot * 4 + i) % ADV_OPENED_BITS;
-    const byte = bit >>> 3,mask = 1 << (bit & 7);
+    const byte = bit >>> 3, mask = 1 << (bit & 7);
     if (!(map.openedChests[byte] & mask)) found = false;
     if (mark) map.openedChests[byte] |= mask;
   }
@@ -5322,18 +5374,18 @@ function adventureChunkObstaclePoint(chunk, x, y, moving, ignored) {
   if (Math.abs(x - chunk.bridgeX) < 85 || Math.abs(y - (chunk.y + 352)) < 75) return false;
   if (chunk.riverY !== null && y > chunk.riverY - 70 && y < chunk.riverY + chunk.riverH + 70) return false;
   if (advDistSq(x, y, ADV_CAMP_X, ADV_CAMP_Y) < 175 * 175) return false;
-  if (chunk.trees.some((t) => t !== ignored && advDistSq(x, y, t.x, t.y) < 10000)) return false;
-  if (chunk.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 4225)) return false;
+  if (chunk.trees.some(t => t !== ignored && advDistSq(x, y, t.x, t.y) < 10000)) return false;
+  if (chunk.crates.some(cr => advDistSq(x, y, cr.x, cr.y) < 4225)) return false;
   if (moving) {
-    const hero = advSession.hero,pet = advSession.pet;
+    const hero = advSession.hero, pet = advSession.pet;
     if (!adventureOutsideView(x, y) || advDistSq(x, y, hero.x, hero.y) < 57600 || advDistSq(x, y, pet.x, pet.y) < 10000) return false;
-    if (advSession.monsters.some((m) => advDistSq(x, y, m.x, m.y) < 4225) || advSession.drops.some((d) => advDistSq(x, y, d.x, d.y) < 4225)) return false;
+    if (advSession.monsters.some(m => advDistSq(x, y, m.x, m.y) < 4225) || advSession.drops.some(d => advDistSq(x, y, d.x, d.y) < 4225)) return false;
   }
   return true;
 }
 function findChunkObstacle(chunk, random, moving, ignored) {
   for (let i = 0; i < 36; i++) {
-    const x = chunk.x + 72 + random() * (ADV_CHUNK_SIZE - 144),y = chunk.y + 72 + random() * (ADV_CHUNK_SIZE - 144);
+    const x = chunk.x + 72 + random() * (ADV_CHUNK_SIZE - 144), y = chunk.y + 72 + random() * (ADV_CHUNK_SIZE - 144);
     if (!adventureChunkObstaclePoint(chunk, x, y, moving, ignored)) continue;
     const rock = random() < 0.32;
     return { x, y, r: rock ? 19 : 22, variant: Math.floor(random() * 3), kind: rock ? "rock" : "tree" };
@@ -5341,7 +5393,7 @@ function findChunkObstacle(chunk, random, moving, ignored) {
   return null;
 }
 function buildAdventureChunk(map, cx, cy) {
-  const chunk = adventureChunkGeometry(map, cx, cy),random = advChunkRandom(map.seed, cx, cy);
+  const chunk = adventureChunkGeometry(map, cx, cy), random = advChunkRandom(map.seed, cx, cy);
   const count = 3 + Math.floor(random() * 3);
   for (let i = 0; i < count; i++) {
     const t = findChunkObstacle(chunk, random, false, null);
@@ -5349,23 +5401,23 @@ function buildAdventureChunk(map, cx, cy) {
   }
   for (let slot = 0; slot < 2; slot++) {
     for (let tries = 0; tries < 24; tries++) {
-      const x = chunk.x + 72 + random() * (ADV_CHUNK_SIZE - 144),y = chunk.y + 72 + random() * (ADV_CHUNK_SIZE - 144);
-      if (adventureWaterBlocked(chunk, x, y) || advDistSq(x, y, ADV_CAMP_X, ADV_CAMP_Y) < 14400 || chunk.trees.some((t) => advDistSq(x, y, t.x, t.y) < 3600) || chunk.crates.some((cr) => advDistSq(x, y, cr.x, cr.y) < 3600)) continue;
+      const x = chunk.x + 72 + random() * (ADV_CHUNK_SIZE - 144), y = chunk.y + 72 + random() * (ADV_CHUNK_SIZE - 144);
+      if (adventureWaterBlocked(chunk, x, y) || advDistSq(x, y, ADV_CAMP_X, ADV_CAMP_Y) < 14400 || chunk.trees.some(t => advDistSq(x, y, t.x, t.y) < 3600) || chunk.crates.some(cr => advDistSq(x, y, cr.x, cr.y) < 3600)) continue;
       // Preserve RNG and spacing for future slots even if this chest was opened.
-      chunk.crates.push({ x, y, slot, cx, cy });break;
+      chunk.crates.push({ x, y, slot, cx, cy }); break;
     }
   }
   // Independent seeded roll; keep terrain RNG and candidate coordinates stable.
   // Choose the eligible chest BEFORE applying the opened ledger so revisits cannot spawn a substitute.
   if (advChestHash(map.seed, cx, cy, 47) / 4294967296 < ADV_CHEST_CHUNK_CHANCE) chunk.crates = chunk.crates.slice(0, 1);
   else chunk.crates = [];
-  chunk.crates = chunk.crates.filter((cr) => !adventureOpenedChest(map, cx, cy, cr.slot, false));
+  chunk.crates = chunk.crates.filter(cr => !adventureOpenedChest(map, cx, cy, cr.slot, false));
   for (let i = 0; i < 5; i++) chunk.fireflies.push({ x: chunk.x + random() * ADV_CHUNK_SIZE, y: chunk.y + random() * ADV_CHUNK_SIZE, phase: random() * Math.PI * 2, speed: 12 + random() * 18 });
   return chunk;
 }
 function rebuildAdventureChunkLists(map) {
-  map.trees = [];map.crates = [];map.fireflies = [];
-  map.chunks.forEach((chunk) => {
+  map.trees = []; map.crates = []; map.fireflies = [];
+  map.chunks.forEach(chunk => {
     for (const t of chunk.trees) map.trees.push(t);
     for (const cr of chunk.crates) map.crates.push(cr);
     for (const ff of chunk.fireflies) map.fireflies.push(ff);
@@ -5376,22 +5428,22 @@ function generateOpenWorldMap() {
   return { seed, riverPhase: seed & 1 ? 0 : 2, chunks: new Map(), trees: [], crates: [], fireflies: [], openedChests: new Uint8Array(ADV_OPENED_BITS / 8), left: Infinity, right: Infinity, top: Infinity, bottom: Infinity, generated: 0, evicted: 0 };
 }
 function updateAdventureChunks() {
-  const map = advSession.map,hero = advSession.hero;
+  const map = advSession.map, hero = advSession.hero;
   // Metadata prefetch extends past both the visible view and the spawn radius.
   const rx = Math.max(1024, (advCanvasWidth || 1024) / 2 + ADV_CHUNK_PAD);
   const ry = Math.max(1024, (advCanvasHeight || 768) / 2 + ADV_CHUNK_PAD);
-  const l = advChunkCoord(hero.x - rx),r = advChunkCoord(hero.x + rx),t = advChunkCoord(hero.y - ry),b = advChunkCoord(hero.y + ry);
+  const l = advChunkCoord(hero.x - rx), r = advChunkCoord(hero.x + rx), t = advChunkCoord(hero.y - ry), b = advChunkCoord(hero.y + ry);
   if (map.left === l && map.right === r && map.top === t && map.bottom === b) return false;
-  map.left = l;map.right = r;map.top = t;map.bottom = b;
+  map.left = l; map.right = r; map.top = t; map.bottom = b;
   map.chunks.forEach((chunk, key) => {
     if (chunk.cx < l || chunk.cx > r || chunk.cy < t || chunk.cy > b) {
-      map.chunks.delete(key);map.evicted++;
+      map.chunks.delete(key); map.evicted++;
       releaseAdventureChunkTexture(key);
     }
   });
   for (let cy = t; cy <= b; cy++) for (let cx = l; cx <= r; cx++) {
     const key = advChunkKey(cx, cy);
-    if (!map.chunks.has(key)) {map.chunks.set(key, buildAdventureChunk(map, cx, cy));map.generated++;}
+    if (!map.chunks.has(key)) { map.chunks.set(key, buildAdventureChunk(map, cx, cy)); map.generated++; }
   }
   rebuildAdventureChunkLists(map);
   // Far-away entities are transient. Quest targets are recreated locally when needed.
@@ -5400,15 +5452,15 @@ function updateAdventureChunks() {
     if (!adventureChunkAt(map, m.x, m.y)) advSession.monsters.splice(i, 1);
   }
   for (let i = advSession.drops.length - 1; i >= 0; i--) {
-    const d = advSession.drops[i];if (!adventureChunkAt(map, d.x, d.y)) advSession.drops.splice(i, 1);
+    const d = advSession.drops[i]; if (!adventureChunkAt(map, d.x, d.y)) advSession.drops.splice(i, 1);
   }
   return true;
 }
 function removeAdventureChest(map, cr) {
   adventureOpenedChest(map, cr.cx, cr.cy, cr.slot, true);
   const chunk = map.chunks.get(advChunkKey(cr.cx, cr.cy));
-  if (chunk) {const _i = chunk.crates.indexOf(cr);if (_i !== -1) chunk.crates.splice(_i, 1);}
-  const i = map.crates.indexOf(cr);if (i !== -1) map.crates.splice(i, 1);
+  if (chunk) { const i = chunk.crates.indexOf(cr); if (i !== -1) chunk.crates.splice(i, 1); }
+  const i = map.crates.indexOf(cr); if (i !== -1) map.crates.splice(i, 1);
 }
 
 const advKeysDown = new Set();
@@ -5450,24 +5502,24 @@ function showAdvToast(msg, duration = 2300) {
  * PokéSurvivor / 不可思議迷宮級離屏地圖磚塊、立體樹冠與野生精靈快取引擎
  * ========================================================================= */
 let advVisualAssets = null;
-let advCanvasWidth = 0,advCanvasHeight = 0;
+let advCanvasWidth = 0, advCanvasHeight = 0;
 let advCanvasContext = null;
 let advTerrainCache = null;
 let advVignette = null;
 let advLabelAtlas = null;
 const advLabelReady = new Array(52).fill(false);
 const advIsMobile = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) ||
-/Mac/i.test(navigator.platform || "") && (navigator.maxTouchPoints || 0) > 1;
+  (/Mac/i.test(navigator.platform || "") && (navigator.maxTouchPoints || 0) > 1);
 let advLite = advIsMobile;
 try {
   const savedPerfMode = localStorage.getItem("pixelmon_adv_perf_mode");
   if (savedPerfMode === "lite" || savedPerfMode === "high") advLite = savedPerfMode === "lite";
 } catch (e) {}
 let advScale = advLite ? 0.75 : 1;
-let advNextFrame = 0,advPerfStart = 0,advPerfFrames = 0,advSlowWindows = 0;
+let advNextFrame = 0, advPerfStart = 0, advPerfFrames = 0, advSlowWindows = 0;
 let advFrozen = false;
 let advResizePending = false;
-let advKeyboardKnobX = NaN,advKeyboardKnobY = NaN;
+let advKeyboardKnobX = NaN, advKeyboardKnobY = NaN;
 
 function resetAdventureFrameTiming() {
   advLastTime = performance.now();
@@ -5490,7 +5542,7 @@ function syncAdventurePerformanceUI() {
 window.toggleAdventurePerformance = function () {
   advLite = !advLite;
   advScale = advLite ? 0.75 : 1;
-  try {localStorage.setItem("pixelmon_adv_perf_mode", advLite ? "lite" : "high");} catch (e) {}
+  try { localStorage.setItem("pixelmon_adv_perf_mode", advLite ? "lite" : "high"); } catch (e) {}
   syncAdventurePerformanceUI();
   resizeAdventureCanvas();
   resetAdventureFrameTiming();
@@ -5498,7 +5550,7 @@ window.toggleAdventurePerformance = function () {
 };
 
 function recordAdventureFrame(now) {
-  if (!advPerfStart) {advPerfStart = now;advPerfFrames = 0;return;}
+  if (!advPerfStart) { advPerfStart = now; advPerfFrames = 0; return; }
   advPerfFrames++;
   const elapsed = now - advPerfStart;
   if (elapsed < 2000) return;
@@ -5521,20 +5573,20 @@ function drawAdventureLabel(ctx, m, locked, y) {
   // Exactly 26 ASCII letters and 2 lock states. Keep all cached labels in one surface.
   const letter = m.letter.charCodeAt(0) - 65;
   const index = (letter >= 0 && letter < 26 ? letter : 0) * 2 + (locked ? 1 : 0);
-  const sx = index % 13 * 48,sy = Math.floor(index / 13) * 24;
+  const sx = index % 13 * 48, sy = Math.floor(index / 13) * 24;
   if (!advLabelAtlas) {
     advLabelAtlas = document.createElement("canvas");
-    advLabelAtlas.width = 13 * 48;advLabelAtlas.height = 4 * 24;
+    advLabelAtlas.width = 13 * 48; advLabelAtlas.height = 4 * 24;
   }
   if (!advLabelReady[index]) {
     const g = advLabelAtlas.getContext("2d");
     g.fillStyle = locked ? "#facc15" : "rgba(11, 17, 32, 0.9)";
-    g.beginPath();g.roundRect(sx + 2, sy + 2, 44, 20, 7);g.fill();
+    g.beginPath(); g.roundRect(sx + 2, sy + 2, 44, 20, 7); g.fill();
     g.strokeStyle = locked ? "#ffffff" : m.color;
-    g.lineWidth = locked ? 2.2 : 1.6;g.stroke();
+    g.lineWidth = locked ? 2.2 : 1.6; g.stroke();
     // Larger system monospace letters remain legible at 50-75% rendering scale.
     g.font = "900 15px monospace";
-    g.textAlign = "center";g.textBaseline = "middle";
+    g.textAlign = "center"; g.textBaseline = "middle";
     g.fillStyle = locked ? "#090d16" : "#f8fafc";
     g.fillText(m.letter + " " + m.lowerLetter, sx + 24, sy + 12.5);
     advLabelReady[index] = true;
@@ -5547,10 +5599,10 @@ function getAdventureShadow(assets, rx, ry, alpha) {
   if (!assets.shadows) assets.shadows = {};
   if (!assets.shadows[key]) {
     const c = document.createElement("canvas");
-    c.width = Math.ceil(rx * 2 + 4);c.height = Math.ceil(ry * 2 + 4);
+    c.width = Math.ceil(rx * 2 + 4); c.height = Math.ceil(ry * 2 + 4);
     const g = c.getContext("2d");
     g.fillStyle = "rgba(0,0,0," + alpha + ")";
-    g.beginPath();g.ellipse(c.width / 2, c.height / 2, rx, ry, 0, 0, Math.PI * 2);g.fill();
+    g.beginPath(); g.ellipse(c.width / 2, c.height / 2, rx, ry, 0, 0, Math.PI * 2); g.fill();
     assets.shadows[key] = c;
   }
   return assets.shadows[key];
@@ -5672,11 +5724,11 @@ function ensureAdvVisualAssets() {
   const rockMat = Array.from({ length: 24 }, () => Array(24).fill(0));
   for (let y = 6; y <= 20; y++) {
     for (let x = 3; x <= 20; x++) {
-      const dx = (x - 11.5) / 9,dy = (y - 14) / 8;
+      const dx = (x - 11.5) / 9, dy = (y - 14) / 8;
       if (dx * dx + dy * dy <= 1) rockMat[y][x] = y < 11 ? 1 : x < 12 ? 2 : 3;
     }
   }
-  rockMat[10][8] = 4;rockMat[11][7] = 4;rockMat[12][7] = 4;
+  rockMat[10][8] = 4; rockMat[11][7] = 4; rockMat[12][7] = 4;
   const rockSprite = buildOutlinedPixelSprite(rockMat, { 1: "#cbd5e1", 2: "#94a3b8", 3: "#64748b", 4: "#e2e8f0" }, "#263244", false);
 
   const chestMat = Array.from({ length: 20 }, () => Array(20).fill(0));
@@ -5691,7 +5743,7 @@ function ensureAdvVisualAssets() {
 
   const wildColors = ["#f97316", "#38bdf8", "#4ade80", "#eab308", "#c084fc", "#fb7185", "#2dd4bf"];
   const wildAtlas = document.createElement("canvas");
-  wildAtlas.width = 12 * 20;wildAtlas.height = wildColors.length * 20;
+  wildAtlas.width = 12 * 20; wildAtlas.height = wildColors.length * 20;
   const wildCtx = wildAtlas.getContext("2d");
   wildCtx.imageSmoothingEnabled = false;
   const wildRows = {};
@@ -5856,15 +5908,15 @@ function isWalkablePoint(x, y, map) {
 }
 // Update at most one off-screen obstacle, within its existing chunk.
 function refreshAdventureObstacle() {
-  const map = advSession.map,hero = advSession.hero;
+  const map = advSession.map, hero = advSession.hero;
   const start = Math.floor(Math.random() * map.trees.length);
   for (let i = 0; i < Math.min(map.trees.length, 12); i++) {
-    const index = (start + i) % map.trees.length,t = map.trees[index];
+    const index = (start + i) % map.trees.length, t = map.trees[index];
     if (!adventureOutsideView(t.x, t.y) || advDistSq(t.x, t.y, hero.x, hero.y) < 90000 || advDistSq(t.x, t.y, hero.x, hero.y) > 1440000) continue;
     const chunk = adventureChunkAt(map, t.x, t.y);
     const next = findChunkObstacle(chunk, Math.random, true, t);
     if (!next) continue;
-    chunk.trees[chunk.trees.indexOf(t)] = next;map.trees[index] = next;
+    chunk.trees[chunk.trees.indexOf(t)] = next; map.trees[index] = next;
     return true;
   }
   return false;
@@ -5880,7 +5932,7 @@ function startOpenWorldAdventure(pool) {
     return pa.lv - pb.lv;
   });
   const limit = state.settings.sessionSize;
-  const quests = shuffled.slice(0, Math.min(limit, shuffled.length));
+  const quests = state.settings.evClassic ? shuffled.slice(0, limit) : evQueue(pool, limit, false);
 
   const heroStats = getHeroAdventureStats();
   const map = generateOpenWorldMap();
@@ -5988,6 +6040,7 @@ function setupCurrentQuestWord(announce = false) {
     finishOpenWorldAdventure();
     return;
   }
+  evBegin(advSession, wd, 0);
   advSession.questTransition = false;
   advSession.letterIdx = 0;
   advSession.hadMistakeOnWord = false;
@@ -6043,13 +6096,13 @@ function adventureSameBank(x, y, hero, map) {
   for (let cy = advChunkCoord(Math.min(y, hero.y)); cy <= advChunkCoord(Math.max(y, hero.y)); cy++) {
     const ry = adventureRiverRow(map, cy);
     if (ry === null) continue;
-    if (hero.y <= ry - 12 && y >= ry + 100 || y <= ry - 12 && hero.y >= ry + 100) return false;
+    if ((hero.y <= ry - 12 && y >= ry + 100) || (y <= ry - 12 && hero.y >= ry + 100)) return false;
   }
   return true;
 }
 
 function validAdventureMonsterPoint(x, y, offscreen, localQuest) {
-  const map = advSession.map,hero = advSession.hero;
+  const map = advSession.map, hero = advSession.hero;
   if (!isWalkablePoint(x, y, map) || advDistSq(x, y, hero.x, hero.y) < 100 * 100) return false;
   if (offscreen && (!adventureOutsideView(x, y) || advDistSq(x, y, hero.x, hero.y) > 1000 * 1000)) return false;
   if (localQuest && (!adventureSameBank(x, y, hero, map) || advDistSq(x, y, hero.x, hero.y) > 420 * 420)) return false;
@@ -6065,13 +6118,13 @@ function findAdventureMonsterPoint(preferX, preferY, offscreen, localQuest) {
     if (preferX !== null && preferY !== null && attempt < 8) {
       x = preferX + (Math.random() - 0.5) * 90;
       y = preferY + (Math.random() - 0.5) * 90;
-    } else if (localQuest || offscreen && attempt < 24) {
+    } else if (localQuest || (offscreen && attempt < 24)) {
       const angle = Math.random() * Math.PI * 2;
       const radius = localQuest ? 130 + Math.random() * 260 : 340 + Math.random() * 620;
       x = hero.x + Math.cos(angle) * radius;
       y = hero.y + Math.sin(angle) * radius;
     } else {
-      const angle = Math.random() * Math.PI * 2,radius = 130 + Math.random() * 810;
+      const angle = Math.random() * Math.PI * 2, radius = 130 + Math.random() * 810;
       x = hero.x + Math.cos(angle) * radius;
       y = hero.y + Math.sin(angle) * radius;
     }
@@ -6083,7 +6136,7 @@ function findAdventureMonsterPoint(preferX, preferY, offscreen, localQuest) {
     for (let radius = 140; radius <= 420; radius += 56) {
       for (let i = 0; i < 16; i++) {
         const angle = i * Math.PI / 8;
-        const x = hero.x + Math.cos(angle) * radius,y = hero.y + Math.sin(angle) * radius;
+        const x = hero.x + Math.cos(angle) * radius, y = hero.y + Math.sin(angle) * radius;
         if (validAdventureMonsterPoint(x, y, offscreen, true)) return { x, y };
       }
     }
@@ -6096,17 +6149,17 @@ function ensureAdventureQuestMonster() {
   if (!wd || !advSession || advSession.inCapture) return false;
   const expected = (wd.en[advSession.letterIdx] || "").toUpperCase();
   if (!/^[A-Z]$/.test(expected)) return false;
-  const hero = advSession.hero,map = advSession.map,monsters = advSession.monsters;
-  if (monsters.some((m) => m.letter === expected && advDistSq(m.x, m.y, hero.x, hero.y) <= 420 * 420 && adventureSameBank(m.x, m.y, hero, map))) return false;
+  const hero = advSession.hero, map = advSession.map, monsters = advSession.monsters;
+  if (monsters.some(m => m.letter === expected && advDistSq(m.x, m.y, hero.x, hero.y) <= 420 * 420 && adventureSameBank(m.x, m.y, hero, map))) return false;
   // Unlike the finite map, a far-away target cannot count as available.
   if (monsters.length >= ADV_MONSTER_TARGET) {
-    let index = -1,farthest = 0;
+    let index = -1, farthest = 0;
     for (let i = 0; i < monsters.length; i++) {
-      const m = monsters[i],d = advDistSq(m.x, m.y, hero.x, hero.y);
-      if (d > farthest && adventureOutsideView(m.x, m.y)) {index = i;farthest = d;}
+      const m = monsters[i], d = advDistSq(m.x, m.y, hero.x, hero.y);
+      if (d > farthest && adventureOutsideView(m.x, m.y)) { index = i; farthest = d; }
     }
-    if (index >= 0) monsters.splice(index, 1);else
-    if (monsters.length > ADV_MONSTER_TARGET) return false;
+    if (index >= 0) monsters.splice(index, 1);
+    else if (monsters.length > ADV_MONSTER_TARGET) return false;
   }
   return spawnOneLetterMonster(expected, null, null, false, true) || spawnOneLetterMonster(expected);
 }
@@ -6125,17 +6178,17 @@ function refreshAdventureMonsters() {
   const wd = getCurrentQuestWordObj();
   if (!wd) return false;
   if (ensureAdventureQuestMonster()) return true;
-  const monsters = advSession.monsters,hero = advSession.hero;
+  const monsters = advSession.monsters, hero = advSession.hero;
   const expected = (wd.en[advSession.letterIdx] || "").toUpperCase();
-  let index = -1,farthest = 0;
+  let index = -1, farthest = 0;
   for (let i = 0; i < monsters.length; i++) {
-    const m = monsters[i],d = advDistSq(m.x, m.y, hero.x, hero.y);
+    const m = monsters[i], d = advDistSq(m.x, m.y, hero.x, hero.y);
     // Never despawn the current required letter during periodic refresh.
-    if ((m.letter !== expected || d > 420 * 420) && d > 300 * 300 && d > farthest && adventureOutsideView(m.x, m.y)) {index = i;farthest = d;}
+    if ((m.letter !== expected || d > 420 * 420) && d > 300 * 300 && d > farthest && adventureOutsideView(m.x, m.y)) { index = i; farthest = d; }
   }
   if (monsters.length >= ADV_MONSTER_TARGET && index < 0) return false;
   // Retire the reserved extra slot before generating another monster.
-  if (monsters.length > ADV_MONSTER_TARGET) {monsters.splice(index, 1);return true;}
+  if (monsters.length > ADV_MONSTER_TARGET) { monsters.splice(index, 1); return true; }
   const ch = ADV_ALPHABET[Math.floor(Math.random() * 26)];
   if (!spawnOneLetterMonster(ch, null, null, true)) return false;
   if (monsters.length > ADV_MONSTER_TARGET) monsters.splice(index, 1);
@@ -6243,6 +6296,7 @@ window.activateAdventureRadar = function () {
   playSfx("click");
   advSession.radarTimer = 4.5;
   advSession.usedRadarOnWord = true;
+  if (advSession.ev) advSession.ev.hint=true;
   updateAdventureHud();
   const wd = getCurrentQuestWordObj();
   const nextCh = ((wd === null || wd === void 0 ? void 0 : wd.en[advSession.letterIdx]) || "").toUpperCase();
@@ -6358,6 +6412,7 @@ function triggerAdventureSwordAttack() {
     }
   } else {
     advSession.hadMistakeOnWord = true;
+    if (advSession.ev) advSession.ev.wrong=true;
     targetM.hurtTimer = 0.35;
     if (hero.invuln <= 0) {
       hero.hp = Math.max(0, hero.hp - 1);
@@ -6367,7 +6422,7 @@ function triggerAdventureSwordAttack() {
       const pushAng = Math.atan2(hero.y - targetM.y, hero.x - targetM.x);
       // Apply knockback in short steps, using the same collision rules as movement.
       for (let step = 0; step < 4; step++) {
-        const nx = hero.x + Math.cos(pushAng) * 8.5,ny = hero.y + Math.sin(pushAng) * 8.5;
+        const nx = hero.x + Math.cos(pushAng) * 8.5, ny = hero.y + Math.sin(pushAng) * 8.5;
         if (isWalkablePoint(nx, hero.y, advSession.map)) hero.x = nx;
         if (isWalkablePoint(hero.x, ny, advSession.map)) hero.y = ny;
       }
@@ -6512,7 +6567,7 @@ function handleHeroFaintedOnMap(wd) {
   advSession.hero.hp = Math.max(2, Math.ceil(advSession.hero.maxHp / 2));
   advSession.hero.x = ADV_CAMP_X;
   advSession.hero.y = ADV_CAMP_Y;
-  advSession.pet.x = ADV_CAMP_X - 35;advSession.pet.y = ADV_CAMP_Y + 15;
+  advSession.pet.x = ADV_CAMP_X - 35; advSession.pet.y = ADV_CAMP_Y + 15;
   updateAdventureChunks();
   advSession.hero.invuln = 1.5;
   advSession.escapedCount++;
@@ -6537,6 +6592,7 @@ function pickBestDefaultBall() {
 }
 
 function openPokeballCaptureEncounter(wd) {
+  evFinish(advSession, "complete");
   stopWordClock("✓ 完成");
   clearAdventureMovementKeys();
   advSession.inCapture = true;
@@ -6723,7 +6779,7 @@ window.throwSelectedPokeball = function () {
   let shakes = 0;
   const maxShakes = isCaptured ? 3 : 2;
   const wobbleTimer = setInterval(() => {
-    if (advSession !== captureSession) {clearInterval(wobbleTimer);return;}
+    if (advSession !== captureSession) { clearInterval(wobbleTimer); return; }
     shakes++;
     playSfx("click");
     iconEl.classList.remove("ball-wobble");
@@ -6841,7 +6897,7 @@ function finishOpenWorldAdventure() {
   advSession = null;
   showModal(
     "🏁 開放世界狩獵結算！",
-    `本次狩獵完成！\n🎯 成功收服神獸卡：${(s === null || s === void 0 ? void 0 : s.capturedCount) || 0} 隻\n💨 掙脫逃走（懸賞怪）：${(s === null || s === void 0 ? void 0 : s.escapedCount) || 0} 隻（含超時）\n⌛ 超時未完成：${s ? (s.timedOutCount || 0) : 0} 題\n🪙 冒險獲得金幣：+${(s === null || s === void 0 ? void 0 : s.earnedCoins) || 0}\n🔴 野外撿到精靈球：+${(s === null || s === void 0 ? void 0 : s.earnedBalls) || 0} 顆\n\n快去「閃卡圖鑑」欣賞新收服的卡片，或到「合成與裝備」買球與升級吧！`,
+    `本次狩獵完成！\n🎯 成功收服神獸卡：${(s === null || s === void 0 ? void 0 : s.capturedCount) || 0} 隻\n💨 掙脫逃走（懸賞怪）：${(s === null || s === void 0 ? void 0 : s.escapedCount) || 0} 隻（含超時）\n⌛ 超時未完成：${s ? (s.timedOutCount || 0) : 0} 題\n🪙 冒險獲得金幣：+${(s === null || s === void 0 ? void 0 : s.earnedCoins) || 0}\n🔴 野外撿到精靈球：+${(s === null || s === void 0 ? void 0 : s.earnedBalls) || 0} 顆\n\n${evSummary(s)}\n快去「閃卡圖鑑」欣賞新收服的卡片，或到「合成與裝備」買球與升級吧！`,
     [{ label: "回到冒險營地", primary: true, onClick: () => {closeModal();switchTab("home");} }]
   );
 }
@@ -6849,7 +6905,7 @@ function finishOpenWorldAdventure() {
 window.confirmExitAdventure = function () {
   showModal("確定要返回營地嗎？", "目前獲得的金幣、精靈球、礦石與閃卡進度都已經自動儲存囉！", [
   { label: "繼續冒險", primary: false, onClick: closeModal },
-  { label: "回營地", primary: true, onClick: () => {closeModal();stopAdventureLoop();advSession = null;switchTab("home");} }]
+  { label: "回營地", primary: true, onClick: () => {closeModal();evFinish(advSession,"A");stopAdventureLoop();advSession = null;switchTab("home");} }]
   );
 };
 
@@ -6924,7 +6980,7 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
       dy = dy / dist * maxR;
     }
     knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    advSession.joyVec.x = dx / maxR;advSession.joyVec.y = dy / maxR;
+    advSession.joyVec.x = dx / maxR; advSession.joyVec.y = dy / maxR;
   };
 
   const controlsAvailable = () => currentTab === "adventure" && advSession &&
@@ -6970,6 +7026,8 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
     };
     document.addEventListener("pointerup", endPointer, true);
     document.addEventListener("pointercancel", endPointer, true);
+    // A capture transfer is not a release. Only end on up/cancel, or lifecycle
+    // cleanup. For mouse release outside the window, clear on pointer exit.
     document.addEventListener("pointerout", (e) => {
       if (e.pointerId === advJoystickPointerId && e.pointerType === "mouse" && !e.relatedTarget &&
           (!zone.hasPointerCapture || !zone.hasPointerCapture(e.pointerId))) resetAdventureJoystick();
@@ -7069,10 +7127,10 @@ window.buySupplyItemInModal = function (itemId, price, fromCapture) {
 
 function adventureGameLoop(now) {
   if (!advSession || currentTab !== "adventure") return;
-  if (advResizePending) {resizeAdventureCanvas();advResizePending = false;}
+  if (advResizePending) { resizeAdventureCanvas(); advResizePending = false; }
   // Capture overlay covers the whole scene: freeze the world instead of repainting it.
   if (advSession.inCapture || advSession.questTransition || document.hidden || wordClockModalOpen()) {
-    if (!document.hidden && !advFrozen) {renderOpenWorldCanvas();advFrozen = true;}
+    if (!document.hidden && !advFrozen) { renderOpenWorldCanvas(); advFrozen = true; }
     advLastTime = now;
     advNextFrame = 0;
     advPerfStart = 0;
@@ -7081,15 +7139,15 @@ function adventureGameLoop(now) {
     advRafId = requestAnimationFrame(adventureGameLoop);
     return;
   }
-  if (advFrozen) {resetAdventureFrameTiming();advFrozen = false;}
+  if (advFrozen) { resetAdventureFrameTiming(); advFrozen = false; }
   const interval = 1000 / (advLite ? 30 : 60);
   if (advNextFrame && now + 1 < advNextFrame) {
     advRafId = requestAnimationFrame(adventureGameLoop);
     return;
   }
   // Keep the cadence phase, but never run a burst of renders to catch up.
-  if (!advNextFrame || now - advNextFrame >= interval) advNextFrame = now + interval;else
-  advNextFrame += interval;
+  if (!advNextFrame || now - advNextFrame >= interval) advNextFrame = now + interval;
+  else advNextFrame += interval;
   let remaining = Math.min(0.1, Math.max(0, (now - advLastTime) / 1000));
   advLastTime = now;
   // Small bounded physics steps keep collision and movement stable at 30 FPS.
@@ -7121,7 +7179,7 @@ function updateOpenWorldPhysics(dt) {
     const clampedX = Math.max(-1, Math.min(1, ix));
     const clampedY = Math.max(-1, Math.min(1, iy));
     if (clampedX !== advKeyboardKnobX || clampedY !== advKeyboardKnobY) {
-      advKeyboardKnobX = clampedX;advKeyboardKnobY = clampedY;
+      advKeyboardKnobX = clampedX; advKeyboardKnobY = clampedY;
       knob.style.transform = `translate(${(clampedX * 36).toFixed(1)}px, ${(clampedY * 36).toFixed(1)}px)`;
     }
   }
@@ -7195,8 +7253,8 @@ function updateOpenWorldPhysics(dt) {
       advSession.drops.splice(i, 1);
       continue;
     }
-    const hx = d.x - hero.x,hy = d.y - hero.y;
-    const px = d.x - advSession.pet.x,py = d.y - advSession.pet.y;
+    const hx = d.x - hero.x, hy = d.y - hero.y;
+    const px = d.x - advSession.pet.x, py = d.y - advSession.pet.y;
     const heroDistSq = hx * hx + hy * hy;
     const petDistSq = px * px + py * py;
     if (Math.min(heroDistSq, petDistSq) < effMagnet * effMagnet) {
@@ -7268,11 +7326,11 @@ function collectFieldLoot(d) {
 function releaseAdventureChunkTexture(key) {
   if (!advTerrainCache) return;
   const entry = advTerrainCache.entries.get(key);
-  if (entry) {entry.canvas.width = entry.canvas.height = 1;advTerrainCache.entries.delete(key);}
+  if (entry) { entry.canvas.width = entry.canvas.height = 1; advTerrainCache.entries.delete(key); }
 }
 function releaseAdventureTerrainCache() {
   if (!advTerrainCache) return;
-  advTerrainCache.entries.forEach((entry) => {entry.canvas.width = entry.canvas.height = 1;});
+  advTerrainCache.entries.forEach(entry => { entry.canvas.width = entry.canvas.height = 1; });
   if (advTerrainCache.minimap) advTerrainCache.minimap.canvas.width = advTerrainCache.minimap.canvas.height = 1;
   advTerrainCache = null;
 }
@@ -7286,60 +7344,60 @@ function getAdventureTerrain(map, assets) {
 }
 function getAdventureChunkTexture(cache, chunk, assets) {
   let entry = cache.entries.get(chunk.key);
-  if (entry) {entry.used = cache.frame;return entry;}
+  if (entry) { entry.used = cache.frame; return entry; }
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = Math.round(ADV_CHUNK_SIZE * cache.scale);
   const ctx = canvas.getContext("2d");
-  ctx.scale(cache.scale, cache.scale);ctx.imageSmoothingEnabled = false;
-  const bridgeX = chunk.bridgeX - chunk.x,riverY = chunk.riverY === null ? null : chunk.riverY - chunk.y;
+  ctx.scale(cache.scale, cache.scale); ctx.imageSmoothingEnabled = false;
+  const bridgeX = chunk.bridgeX - chunk.x, riverY = chunk.riverY === null ? null : chunk.riverY - chunk.y;
   for (let r = 0; r < ADV_CHUNK_SIZE / 64; r++) for (let c = 0; c < ADV_CHUNK_SIZE / 64; c++) {
-    const tx = c * 64,ty = r * 64;
+    const tx = c * 64, ty = r * 64;
     const hash = advHash(cache.map.seed, chunk.cx * 10 + c, chunk.cy * 10 + r, 47);
     let img = assets.grassTiles[hash & 3];
-    if (r === 5 || Math.abs(tx + 32 - bridgeX) < 32) img = assets.pathTile;else
-    if (chunk.biome === "sand" && hash % 5 !== 0) img = assets.sandTile;else
-    if (chunk.biome === "ruin" && hash % 5 !== 0) img = assets.ruinTile;
+    if (r === 5 || Math.abs(tx + 32 - bridgeX) < 32) img = assets.pathTile;
+    else if (chunk.biome === "sand" && hash % 5 !== 0) img = assets.sandTile;
+    else if (chunk.biome === "ruin" && hash % 5 !== 0) img = assets.ruinTile;
     ctx.drawImage(img, tx, ty, 64, 64);
   }
   if (chunk.cx === advChunkCoord(ADV_CAMP_X) && chunk.cy === advChunkCoord(ADV_CAMP_Y)) {
-    ctx.strokeStyle = "rgba(250,204,21,0.45)";ctx.lineWidth = 3;ctx.beginPath();ctx.arc(ADV_CAMP_X - chunk.x, ADV_CAMP_Y - chunk.y, 56, 0, Math.PI * 2);ctx.stroke();
+    ctx.strokeStyle = "rgba(250,204,21,0.45)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ADV_CAMP_X - chunk.x, ADV_CAMP_Y - chunk.y, 56, 0, Math.PI * 2); ctx.stroke();
   }
   if (riverY !== null) {
-    ctx.fillStyle = "#92400e";ctx.fillRect(0, riverY - 5, ADV_CHUNK_SIZE, chunk.riverH + 10);
-    ctx.fillStyle = "#0284c7";ctx.fillRect(0, riverY, ADV_CHUNK_SIZE, chunk.riverH);
+    ctx.fillStyle = "#92400e"; ctx.fillRect(0, riverY - 5, ADV_CHUNK_SIZE, chunk.riverH + 10);
+    ctx.fillStyle = "#0284c7"; ctx.fillRect(0, riverY, ADV_CHUNK_SIZE, chunk.riverH);
     ctx.fillStyle = "rgba(224,242,254,0.65)";
-    ctx.fillRect(0, riverY, ADV_CHUNK_SIZE, 3);ctx.fillRect(0, riverY + chunk.riverH - 3, ADV_CHUNK_SIZE, 3);
+    ctx.fillRect(0, riverY, ADV_CHUNK_SIZE, 3); ctx.fillRect(0, riverY + chunk.riverH - 3, ADV_CHUNK_SIZE, 3);
     ctx.fillStyle = "rgba(125,211,252,0.55)";
-    if (cache.scale < 1) for (let x = 16; x < ADV_CHUNK_SIZE - 32; x += 80) {ctx.fillRect(x, riverY + 22, 28, 4);ctx.fillRect(x + 24, riverY + 58, 22, 4);}
+    if (cache.scale < 1) for (let x = 16; x < ADV_CHUNK_SIZE - 32; x += 80) { ctx.fillRect(x, riverY + 22, 28, 4); ctx.fillRect(x + 24, riverY + 58, 22, 4); }
     const bx = bridgeX - 62;
-    ctx.fillStyle = "#5c2d0c";ctx.fillRect(bx, riverY - 10, 124, chunk.riverH + 20);
+    ctx.fillStyle = "#5c2d0c"; ctx.fillRect(bx, riverY - 10, 124, chunk.riverH + 20);
     for (let py = riverY - 6; py < riverY + chunk.riverH + 8; py += 13) {
-      ctx.fillStyle = "#b45309";ctx.fillRect(bx + 8, py, 108, 10);
-      ctx.fillStyle = "#d97706";ctx.fillRect(bx + 8, py, 108, 3);
+      ctx.fillStyle = "#b45309"; ctx.fillRect(bx + 8, py, 108, 10);
+      ctx.fillStyle = "#d97706"; ctx.fillRect(bx + 8, py, 108, 3);
     }
     ctx.fillStyle = "#451a03";
-    for (let py = riverY - 8; py <= riverY + chunk.riverH + 4; py += 28) {ctx.fillRect(bx + 1, py, 7, 10);ctx.fillRect(bx + 116, py, 7, 10);}
+    for (let py = riverY - 8; py <= riverY + chunk.riverH + 4; py += 28) { ctx.fillRect(bx + 1, py, 7, 10); ctx.fillRect(bx + 116, py, 7, 10); }
   }
   entry = { canvas, used: cache.frame };
-  cache.entries.set(chunk.key, entry);cache.builds++;cache.peak = Math.max(cache.peak, cache.entries.size);
+  cache.entries.set(chunk.key, entry); cache.builds++; cache.peak = Math.max(cache.peak, cache.entries.size);
   return entry;
 }
 function drawAdventureChunkTerrain(ctx, map, assets, left, top, w, h) {
-  const cache = getAdventureTerrain(map, assets);cache.frame++;
-  const l = advChunkCoord(left),r = advChunkCoord(left + w - 0.001),t = advChunkCoord(top),b = advChunkCoord(top + h - 0.001);
+  const cache = getAdventureTerrain(map, assets); cache.frame++;
+  const l = advChunkCoord(left), r = advChunkCoord(left + w - 0.001), t = advChunkCoord(top), b = advChunkCoord(top + h - 0.001);
   const visibleCount = (r - l + 1) * (b - t + 1);
   const cap = Math.max(advLite ? 10 : 12, visibleCount + 2);
   // Evict the oldest non-visible texture before allocating any new one.
   function makeRoom() {
     while (cache.entries.size >= cap) {
-      let key = null,oldest = Infinity;
+      let key = null, oldest = Infinity;
       cache.entries.forEach((entry, k) => {
         const ch = map.chunks.get(k);
         if (ch && ch.cx >= l && ch.cx <= r && ch.cy >= t && ch.cy <= b) return;
-        if (entry.used < oldest) {oldest = entry.used;key = k;}
+        if (entry.used < oldest) { oldest = entry.used; key = k; }
       });
       if (key === null) return false;
-      releaseAdventureChunkTexture(key);cache.evictions++;
+      releaseAdventureChunkTexture(key); cache.evictions++;
     }
     return true;
   }
@@ -7353,76 +7411,76 @@ function drawAdventureChunkTerrain(ctx, map, assets, left, top, w, h) {
       const shift = performance.now() * 0.03 % 80;
       ctx.fillStyle = "rgba(125,211,252,0.55)";
       for (let rx = ch.x + 8 + shift; rx < ch.x + ADV_CHUNK_SIZE - 54; rx += 80) {
-        if (rx + 54 < left || rx > left + w || rx < ch.bridgeX + 62 && rx + 54 > ch.bridgeX - 62) continue;
-        ctx.fillRect(rx, ch.riverY + 22, 28, 4);ctx.fillRect(rx + 24, ch.riverY + 58, 22, 4);
+        if (rx + 54 < left || rx > left + w || (rx < ch.bridgeX + 62 && rx + 54 > ch.bridgeX - 62)) continue;
+        ctx.fillRect(rx, ch.riverY + 22, 28, 4); ctx.fillRect(rx + 24, ch.riverY + 58, 22, 4);
       }
     }
   }
   // Resize/quality transitions may temporarily change the budget.
-  while (cache.entries.size > cap) {if (!makeRoom()) break;}
+  while (cache.entries.size > cap) { if (!makeRoom()) break; }
   // One speculative build per render. Favor the movement direction and
   // keep the nearest textures instead of rebuilding the same ring repeatedly.
-  const hero = advSession.hero,ahead = hero.isMoving ? 180 : 0;
-  const px = hero.x + Math.cos(hero.facingAngle) * ahead,py = hero.y + Math.sin(hero.facingAngle) * ahead;
+  const hero = advSession.hero, ahead = hero.isMoving ? 180 : 0;
+  const px = hero.x + Math.cos(hero.facingAngle) * ahead, py = hero.y + Math.sin(hero.facingAngle) * ahead;
   // In a stable view do not rescan the warm ring 30/60 times per second.
   // A change in camera bounds or movement of 48 units schedules a new pass.
   const warmBounds = l + "," + r + "," + t + "," + b;
   if (cache.entries.size >= cap && cache.warmBounds === warmBounds && advDistSq(px, py, cache.warmX, cache.warmY) < 2304) return;
-  cache.warmBounds = warmBounds;cache.warmX = px;cache.warmY = py;
-  let next = null,nearest = Infinity;
+  cache.warmBounds = warmBounds; cache.warmX = px; cache.warmY = py;
+  let next = null, nearest = Infinity;
   for (let cy = t - 1; cy <= b + 1; cy++) for (let cx = l - 1; cx <= r + 1; cx++) {
     const ch = map.chunks.get(advChunkKey(cx, cy));
     if (!ch || cache.entries.has(ch.key)) continue;
     const d = advDistSq(ch.x + 320, ch.y + 320, px, py);
-    if (d < nearest) {nearest = d;next = ch;}
+    if (d < nearest) { nearest = d; next = ch; }
   }
   if (next && cache.entries.size >= cap) {
-    let victim = null,far = nearest + 6400;
+    let victim = null, far = nearest + 6400;
     cache.entries.forEach((entry, key) => {
       const ch = map.chunks.get(key);
-      if (!ch || ch.cx >= l && ch.cx <= r && ch.cy >= t && ch.cy <= b) return;
+      if (!ch || (ch.cx >= l && ch.cx <= r && ch.cy >= t && ch.cy <= b)) return;
       const d = advDistSq(ch.x + 320, ch.y + 320, px, py);
-      if (d > far) {far = d;victim = key;}
+      if (d > far) { far = d; victim = key; }
     });
-    if (victim !== null) {releaseAdventureChunkTexture(victim);cache.evictions++;}
+    if (victim !== null) { releaseAdventureChunkTexture(victim); cache.evictions++; }
   }
   if (next && cache.entries.size < cap) getAdventureChunkTexture(cache, next, assets);
 }
 function drawAdventureLocalMinimap(ctx, map, hero, W) {
-  const mw = 92,mh = 92,mx = W - mw - 12,my = 48,span = 1600,scale = mw / span;
-  const left = hero.x - span / 2,top = hero.y - span / 2;
-  ctx.save();ctx.fillStyle = "rgba(11,17,32,0.9)";ctx.beginPath();ctx.roundRect(mx, my, mw, mh, 10);ctx.fill();ctx.clip();
-  const l = advChunkCoord(left),r = advChunkCoord(left + span),t = advChunkCoord(top),b = advChunkCoord(top + span);
+  const mw = 92, mh = 92, mx = W - mw - 12, my = 48, span = 1600, scale = mw / span;
+  const left = hero.x - span / 2, top = hero.y - span / 2;
+  ctx.save(); ctx.fillStyle = "rgba(11,17,32,0.9)"; ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 10); ctx.fill(); ctx.clip();
+  const l = advChunkCoord(left), r = advChunkCoord(left + span), t = advChunkCoord(top), b = advChunkCoord(top + span);
   const cache = advTerrainCache;
   let mini = cache.minimap;
   // 40 raster pixels per chunk, at most 4x4 on this local radar.
   const key = l + "," + r + "," + t + "," + b;
   if (!mini || mini.key !== key) {
     const canvas = mini ? mini.canvas : document.createElement("canvas");
-    canvas.width = (r - l + 1) * 40;canvas.height = (b - t + 1) * 40;
-    const mc = canvas.getContext("2d"),unit = 40 / ADV_CHUNK_SIZE;
+    canvas.width = (r - l + 1) * 40; canvas.height = (b - t + 1) * 40;
+    const mc = canvas.getContext("2d"), unit = 40 / ADV_CHUNK_SIZE;
     for (let cy = t; cy <= b; cy++) for (let cx = l; cx <= r; cx++) {
-      const ch = map.chunks.get(advChunkKey(cx, cy));if (!ch) continue;
-      const x = (cx - l) * 40,y = (cy - t) * 40;
-      mc.fillStyle = ch.biome === "sand" ? "#80663b" : ch.biome === "ruin" ? "#475569" : "#28583e";mc.fillRect(x, y, 40, 40);
-      mc.strokeStyle = "rgba(226,232,240,0.18)";mc.lineWidth = 0.5;mc.strokeRect(x, y, 40, 40);
-      if (ch.riverY !== null) {mc.fillStyle = "#0284c7";mc.fillRect(x, y + (ch.riverY - ch.y) * unit, 40, ch.riverH * unit);mc.fillStyle = "#d97706";mc.fillRect(x + (ch.bridgeX - ch.x - 62) * unit, y + (ch.riverY - ch.y) * unit, 124 * unit, ch.riverH * unit);}
+      const ch = map.chunks.get(advChunkKey(cx, cy)); if (!ch) continue;
+      const x = (cx - l) * 40, y = (cy - t) * 40;
+      mc.fillStyle = ch.biome === "sand" ? "#80663b" : ch.biome === "ruin" ? "#475569" : "#28583e"; mc.fillRect(x, y, 40, 40);
+      mc.strokeStyle = "rgba(226,232,240,0.18)"; mc.lineWidth = 0.5; mc.strokeRect(x, y, 40, 40);
+      if (ch.riverY !== null) { mc.fillStyle = "#0284c7"; mc.fillRect(x, y + (ch.riverY - ch.y) * unit, 40, ch.riverH * unit); mc.fillStyle = "#d97706"; mc.fillRect(x + (ch.bridgeX - ch.x - 62) * unit, y + (ch.riverY - ch.y) * unit, 124 * unit, ch.riverH * unit); }
     }
     mini = cache.minimap = { key, canvas };
   }
   ctx.drawImage(mini.canvas, mx + (l * ADV_CHUNK_SIZE - left) * scale, my + (t * ADV_CHUNK_SIZE - top) * scale, (r - l + 1) * ADV_CHUNK_SIZE * scale, (b - t + 1) * ADV_CHUNK_SIZE * scale);
   ctx.fillStyle = "#facc15";
   for (const cr of map.crates) if (Math.abs(cr.x - hero.x) < 800 && Math.abs(cr.y - hero.y) < 800) ctx.fillRect(mx + (cr.x - left) * scale - 1, my + (cr.y - top) * scale - 1, 3, 3);
-  const wd = getCurrentQuestWordObj(),expected = (wd && wd.en[advSession.letterIdx] || "").toUpperCase();
+  const wd = getCurrentQuestWordObj(), expected = (wd && wd.en[advSession.letterIdx] || "").toUpperCase();
   for (const m of advSession.monsters) {
     if (Math.abs(m.x - hero.x) >= 800 || Math.abs(m.y - hero.y) >= 800) continue;
-    const gold = advSession.radarTimer > 0 && m.letter === expected,size = gold ? 4 : 2.5;
-    ctx.fillStyle = gold ? "#fde047" : "#fb7185";ctx.fillRect(mx + (m.x - left) * scale - size / 2, my + (m.y - top) * scale - size / 2, size, size);
+    const gold = advSession.radarTimer > 0 && m.letter === expected, size = gold ? 4 : 2.5;
+    ctx.fillStyle = gold ? "#fde047" : "#fb7185"; ctx.fillRect(mx + (m.x - left) * scale - size / 2, my + (m.y - top) * scale - size / 2, size, size);
   }
-  ctx.fillStyle = "#4ade80";ctx.beginPath();ctx.arc(mx + mw / 2, my + mh / 2, 3.8, 0, Math.PI * 2);ctx.fill();ctx.strokeStyle = "#fff";ctx.lineWidth = 1;ctx.stroke();
+  ctx.fillStyle = "#4ade80"; ctx.beginPath(); ctx.arc(mx + mw / 2, my + mh / 2, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke();
   ctx.restore();
-  ctx.save();ctx.strokeStyle = "rgba(148,163,184,0.65)";ctx.lineWidth = 1.5;ctx.beginPath();ctx.roundRect(mx, my, mw, mh, 10);ctx.stroke();
-  ctx.fillStyle = "#0f172a";ctx.fillRect(mx, my + mh + 3, mw, 15);ctx.fillStyle = "#e2e8f0";ctx.textAlign = "center";ctx.font = "10px monospace";ctx.fillText(advChunkCoord(hero.x) + ", " + advChunkCoord(hero.y), mx + mw / 2, my + mh + 14);ctx.restore();
+  ctx.save(); ctx.strokeStyle = "rgba(148,163,184,0.65)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 10); ctx.stroke();
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(mx, my + mh + 3, mw, 15); ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "center"; ctx.font = "10px monospace"; ctx.fillText(advChunkCoord(hero.x) + ", " + advChunkCoord(hero.y), mx + mw / 2, my + mh + 14); ctx.restore();
 }
 
 function renderOpenWorldCanvas() {
@@ -7450,7 +7508,7 @@ function renderOpenWorldCanvas() {
     camY += (Math.random() - 0.5) * mag;
   }
 
-  camX = Math.round(camX);camY = Math.round(camY);
+  camX = Math.round(camX); camY = Math.round(camY);
   ctx.clearRect(0, 0, W, H);
   ctx.imageSmoothingEnabled = false;
   ctx.save();
@@ -7459,8 +7517,8 @@ function renderOpenWorldCanvas() {
   updateAdventureChunks();
   drawAdventureChunkTerrain(ctx, map, assets, camX, camY, W, H);
 
-  const viewLeft = camX - 64,viewRight = camX + W + 64;
-  const viewTop = camY - 64,viewBottom = camY + H + 64;
+  const viewLeft = camX - 64, viewRight = camX + W + 64;
+  const viewTop = camY - 64, viewBottom = camY + H + 64;
   const crateShadow = getAdventureShadow(assets, 16, 6, 0.38);
   const dropShadow = getAdventureShadow(assets, 8, 3.5, 0.32);
   const monsterShadow = getAdventureShadow(assets, 15, 5.5, 0.36);
@@ -7731,6 +7789,7 @@ function renderOpenWorldCanvas() {
 }
 
 /* =========================================================================
+ * 3. 怪獸閃卡圖鑑
  * ========================================================================= */
 window.setDexFilter = function (f) {
   playSfx("click");
@@ -7802,7 +7861,7 @@ function renderDexGrid(resetPage = true) {
   const pages = Math.max(1, Math.ceil(filtered.length / DEX_PAGE_SIZE));
   dexPage = Math.min(dexPage, pages - 1);
   const page = filtered.slice(dexPage * DEX_PAGE_SIZE, (dexPage + 1) * DEX_PAGE_SIZE);
-  document.getElementById("dexPageInfo").textContent = dexPage + 1 + " / " + pages + " 頁 · " + filtered.length + " 張";
+  document.getElementById("dexPageInfo").textContent = (dexPage + 1) + " / " + pages + " 頁 · " + filtered.length + " 張";
   document.getElementById("dexPrevPage").disabled = dexPage === 0;
   document.getElementById("dexNextPage").disabled = dexPage + 1 >= pages;
   document.getElementById("dexPageInfoBottom").textContent = document.getElementById("dexPageInfo").textContent;
@@ -7843,6 +7902,7 @@ function renderDexGrid(resetPage = true) {
             </div>
             <div class="text-xs font-bold ${unlocked ? 'text-amber-200' : 'text-slate-600'} leading-snug mt-0.5 line-clamp-2">
               ${unlocked ? renderChineseRuby(item.zh) : "尚未遇到"}
+              <div class="text-emerald-300">學習 Lv${(evData().words[evKey(item)]||{}).level||0}</div>
             </div>
             <div class="text-[10px] text-slate-400 mt-1">
               ${"★".repeat(rarity.stars)} ${p.bounty ? '<span class="text-rose-400 font-black">・🔥懸賞</span>' : ''}
@@ -7862,6 +7922,8 @@ function renderDexGrid(resetPage = true) {
 window.previewDexCard = function (encEn, encZh) {
   const en = decodeURIComponent(encEn);
   const zh = decodeURIComponent(encZh);
+  const learning = evRecord({en:en});
+  if (learning) { learning.lastStudyAt=Math.max(learning.lastStudyAt||0,Date.now()); learning.lastStudyDay=evDay(learning.lastStudyAt); saveState(); }
   const p = getWordProgress({ en });
   const chunks = splitWordIntoSyllableChunks(en);
   speakEnglishWord(en, 0.88);
@@ -8085,6 +8147,7 @@ function renderParentTab() {
   document.getElementById("parentLockBox").classList.toggle("hidden", parentUnlocked);
   document.getElementById("parentDashboard").classList.toggle("hidden", !parentUnlocked);
   if (!parentUnlocked) return;
+  evPanel(true);
 
   const sel = document.getElementById("importWorldSelect");
   sel.innerHTML = state.worlds.map((w) =>
@@ -8503,6 +8566,17 @@ document.addEventListener("visibilitychange", () => {
   resetAdventureFrameTiming();
 });
 
+
+window.evSetUi=function(v){if(['auto','normal','large','xl'].indexOf(v)<0)v='auto';state.settings.evUi=v;document.documentElement.setAttribute('data-ui',v);document.getElementById('evUiSize').value=v;saveState();if(currentTab==='adventure')resizeAdventureCanvas();};
+function evStory(){var l=evData(),id='world:'+getCurrentWorld().id;return l.campaign[id]||(l.campaign[id]={done:{},boss:[],cleared:{},rewarded:false});}
+function evStoryRecord(o,w,result){if(['R','G','H','I'].indexOf(result)<0)return;var st=evStory(),k=evKey(w);if(!k)return;st.done[k]=true;if(o.evBoss&&st.boss.indexOf(k)>=0){st.cleared[k]=true;if(st.boss.every(function(x){return st.cleared[x];})&&!st.rewarded){st.rewarded=true;state.coins+=20;}}}
+window.evBoss=function(){var st=evStory(),pool=evQueue(getFilteredWordPool(),100000,false),keys=pool.map(evKey),practiced=pool.filter(function(w){return st.done[evKey(w)];});if(!pool.length||practiced.length<Math.min(5,pool.length)){showModal('記憶頭目','先完成目前範圍內 '+Math.min(5,pool.length)+' 個不同單字。');return;}if(st.rewarded){showModal('記憶頭目','本章已完成！');return;}if(!st.boss.length)st.boss=practiced.slice(0,5).map(evKey);if(st.boss.some(function(k){return keys.indexOf(k)<0;})){showModal('記憶頭目','請恢復原本題庫範圍再挑戰。');return;}var q=st.boss.filter(function(k){return !st.cleared[k];}).map(function(k){return pool.filter(function(w){return evKey(w)===k;})[0];});if(!q.length)return;battleSession={mode:'recall',queue:q,index:0,hp:5,maxHp:5,combo:0,sessionCoins:0,stage:4,locked:false,evBoss:true};saveState();switchTab('battle');setupBattleMonster();};
+window.evCamp=function(){var l=evData(),names={shelter:'神獸庇護所',library:'記憶圖書館',garden:'記憶花園',monument:'傳說紀念碑'},lines=Object.keys(names).map(function(k){return (l.camp[k]?'✓ ':'○ ')+names[k];});showModal('永久基地',lines.join('\n')+'\n裝飾：'+(l.camp.decor||'森林旗幟'),[{label:'切換裝飾',onClick:function(){l.camp.decor=l.camp.decor==='森林旗幟'?'星星旗幟':'森林旗幟';saveState();evCamp();}},{label:'返回',primary:true,onClick:closeModal}]);};
+window.evAssist=function(v){if(!parentUnlocked)return;if(['manual','standard','extra'].indexOf(v)<0)return;state.settings.evAssist=v;saveState();};
+function evAssistTick(c){if(c.mode!=='battle'||!c.owner.ev||c.owner.hintUsedOnCurrent||c.owner.mode==='recall'||configuredWordSeconds()<15)return;var mode=state.settings.evAssist||'standard';if(mode==='manual')return;var ratio=c.remaining/(configuredWordSeconds()*1000),el=document.getElementById('battleHintText');if(ratio<=.25&&mode==='extra'&&!c.owner.ev.prompt75){c.owner.ev.prompt75=true;el.textContent='需要幫忙嗎？可按提示按鈕。';}else if(ratio<=.5&&!c.owner.ev.prompt50){c.owner.ev.prompt50=true;el.textContent='慢慢想，也可以再聽一次發音。';}}
+var evPanelBase=evPanel;evPanel=function(parent){evPanelBase(parent);var box=document.getElementById(parent?'ev-parent':'ev-home');if(!box)return;if(!parent){var st=evStory();box.insertAdjacentHTML('beforeend','<p>主線：'+(st.rewarded?'已完成':'探索與記憶機關')+'</p><button class="mc-btn" onclick="evBoss()">記憶頭目</button><button class="mc-btn" onclick="evCamp()">永久基地</button>');}else{var l=evData();[7,30].forEach(function(n){var ds=l.days.filter(function(d){return d.day>=evDay(Date.now()-(n-1)*EV_DAY);}),total=0,i=0;ds.forEach(function(d){i+=d.I||0;['R','G','H','I','T','A','rest'].forEach(function(k){total+=d[k]||0;});});var p=document.createElement('p');p.textContent='近 '+n+' 日：獨立全拼 '+i+' / 全部結算 '+total;box.appendChild(p);});box.insertAdjacentHTML('beforeend','<label>提示模式 <select class="bg-slate-900" onchange="evAssist(this.value)"><option value="manual">手動</option><option value="standard">標準</option><option value="extra">加強</option></select></label>');box.querySelector('select').value=state.settings.evAssist||'standard';}};
+
+evSetUi(state.settings.evUi||"auto");
 saveState();
 updateHud();
 renderHomeDashboard();
